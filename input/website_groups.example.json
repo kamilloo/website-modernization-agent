@@ -1,0 +1,20 @@
+{
+  "groups": [
+    {
+      "group_id": "G001",
+      "name": "Construction (synthetic)",
+      "websites": [
+        "example.com",
+        "www.example.com"
+      ]
+    },
+    {
+      "group_id": "G002",
+      "name": "Services (synthetic)",
+      "websites": [
+        "example.org",
+        "example.com"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+# Evaluation plan
+
+No tests executed yet. Targets are hypotheses.
+
+## Tool fixtures
+T01: IDNA, subdomains, invalid/unsafe URLs, PSL cases. T02: records, no data, NXDOMAIN, timeouts, refused. T03: 200/503, redirects, loops, private destinations, DNS rebinding, oversized/decompression responses, TLS errors. T04: trusted, expired, self-signed, mismatch, unavailable. T05: synthetic RDAP records, missing events, 404/429, service outage. T06: stored HTML/headers, known and unknown signatures, misleading signals, no network calls.
+
+Use offline controlled fixtures and permitted small live comparisons against dig, curl, OpenSSL, official RDAP, independent technology detectors. Record versions, timestamp, expected output, actual output and discrepancy analysis.
+
+## Datasets and metrics
+Initial manually reviewed 30-site set: 10 informational, 6 CMS, 4 JS, 4 legacy builders, 3 complex/e-commerce, 3 unavailable. Separate proposed T06 set of 40: 10 WordPress, 5 Joomla/Drupal, 5 legacy builders, 5 static, 5 JS, 5 commerce, 5 custom/unknown. Include negative and adversarial examples; do not treat heuristic detector as ground truth. Keep private customer fixtures out of public Git.
+
+Proposed targets: >=95% core factual accuracy and execution coverage, 100% schema validity after validation, zero unsupported claims in approved reports, zero unsafe requests. Track candidate precision/recall, unknown rate, human correction, runtime, network requests and cost per candidate. 100 sites/20 qualified and 80% manual research reduction are original hypotheses, not release guarantees. Compare against timed manual baseline.
+
+Future experiment: deterministic audit vs single agent vs selective tool calling vs supervisor multi-agent on same frozen data; compare accuracy, evidence completeness, time, API cost, reliability and reviewer effort. Advance only for measured benefit.

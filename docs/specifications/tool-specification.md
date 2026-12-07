@@ -1,0 +1,18 @@
+# Tool specification — T01–T06
+
+Each tool independently executable via typed request/result; no LLM. Network tools share controlled transport/policy. Audit conditions are separate from execution failures.
+
+| ID | Inputs | Outputs | Foundation | Acceptance |
+|---|---|---|---|---|
+| T01 Domain Validator | Raw URL/domain | Original, normalized IDNA hostname, registrable domain, suffix, subdomain, validation outcome | urllib.parse, idna, tldextract | Offline PSL, reject IP literals, credentials, unsafe scheme/port/local names; preserve www and target identity |
+| T02 DNS Checker | Validated host and registrable domain | A/AAAA/CNAME for hosts; NS/MX/TXT/SOA/CAA and _dmarc TXT for domain; query status, source | dnspython | Handle multiple records, NODATA/NXDOMAIN/TIMEOUT/SERVFAIL/REFUSED; missing MX does not prove no email |
+| T03 HTTP Checker | Validated target, safe resolution | HTTP/HTTPS statuses, redirects, final URL, headers, timing, bounded HTML artifact | Python HTTPX | Probe apex/www variants for apex seeds, preserve explicit subdomain; verify TLS, validate actual destinations and redirects, stop loops/oversized bodies |
+| T04 TLS Checker | Validated hostname, safe address, port 443 | TLS availability, trust/hostname match, cert issuer/SAN/validity/fingerprint, days remaining, negotiated protocol | ssl/socket, cryptography | Valid/expired/self-signed/mismatch/unavailable fixtures; diagnostic certificate inspection separate |
+| T05 Registration Checker | Registrable domain | Registrar, status, events, nameservers, source, unknowns | NASK RDAP + HTTPX; whoisit candidate for other TLDs | Parse registry-specific data; handle 404/429/timeout; lookup failure not unregistered; no subscriber personal data |
+| T06 Technology Detector | T03 artifact (HTML, headers, final URL) | Technologies, categories, confidence, matched signatures, detector/data versions, feature signals | Evaluate wappalyzer-pure; Beautiful Soup + original rules fallback | Offline, no new requests, unknown when inconclusive; no claim of hidden backend absence |
+
+T03 headers must be redacted before persistence; no cookies/secrets retained unnecessarily. T04 must not infer all supported TLS versions from one negotiated version. T05 official example endpoint https://rdap.dns.pl/domain/dns.pl; verify terms and quotas before use. T06 scope: WordPress/Joomla/Drupal/TYPO3, Wix/Webflow/Squarespace/Website X5, WooCommerce/PrestaShop/Shopify/Magento, PHP indicators, React/Vue/Angular/Next.js, Astro/Hugo/Jekyll/Gatsby, web servers/CDN, form/booking/payment indicators. Confidence heuristic high/medium/low/unknown, not calibrated probability. Engine must expose evidence or be supplemented by independently authored rules.
+
+Execution order T01→T02→T03→T04→T05→T06. T01 rejection skips remaining network calls; T03 failure does not block independent T04/T05; T06 skipped if no suitable artifact. Shared safety checks apply even when individual tool called directly.
+
+Future extensions T07 crawler, T08 content analyzer, T09 screenshots, T10 performance, T11 accessibility, T12 SEO, T13 assets, T14 preservation, T15 cost, T16 ROI, T17 multidimensional scoring. Public snapshot is not a full hosting backup.

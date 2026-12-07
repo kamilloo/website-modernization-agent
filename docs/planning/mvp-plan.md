@@ -1,0 +1,22 @@
+# MVP plan — deterministic candidate discovery
+
+## Scope and backlog
+P0: initialize package and models; S01 manual importer; T01–T06 adapters; safe network policy; sequential group/website loops; versioned qualification; JSON reports; fixtures, CI and documentation. P1: automated supply, richer technical checks. P2: financial engine, advisor, dashboard, agent experiments. No autonomous migration.
+
+## Estimate
+Earlier tool-review line items: shared models 2–3h; T01 1–2; T02 1–2; T03 2–3; T04 2–3; T05 1–3; T06 2–5; security 3–6; orchestration 2–3; qualification 2–3; reports 2–3; tests/docs 4–6. Correct sum: **24–42h**. Manual importer effort not separately estimated; allow proposed additional 1–3h if not covered by shared models (25–45h total scenario). Not a measured commitment. Excludes extensive hardening, automated suppliers, AI, migration and market validation. Zero LLM cost; other costs depend on actual infrastructure/terms.
+
+## Definition of done
+- [ ] Install and lock dependencies; verify licences and T06 identity.
+- [ ] All six tools independently executable; typed errors and evidence.
+- [ ] Public target security controls pass adversarial tests.
+- [ ] Process multiple groups, deduplicate and preserve membership.
+- [ ] Sequential execution, safe skips, independent failures continue.
+- [ ] Audit every attempted website; candidate and batch reports reconcile.
+- [ ] Qualification decisions cite evidence and distinguish unknown/negative.
+- [ ] No LLM calls; no privileged actions or outreach.
+- [ ] Offline tests and CI pass; permitted representative live audit manually checked.
+- [ ] Document limitations and measured quality, runtime and cost.
+- [ ] Review release and tag v0.1 only after gates pass.
+
+First implementation: package skeleton, shared Pydantic contracts, T01 offline fixtures, then T02 and network security before HTTP.
