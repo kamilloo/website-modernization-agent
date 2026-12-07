@@ -13,3 +13,6 @@ One evolving modular product, not separate repositories or mandatory separate ag
 | V1.0 | Evaluated decision-support platform | Commercial and operational validation |
 
 Market supply expands independently via existing aggregators. Long-term intelligence platform includes historical knowledge, monitoring and migration assistance; migrations remain separate authorized projects. Product names: Website Modernization Assessment Agent (initial AI capability), Advisor (recommendations), Opportunity Intelligence (discovery), Decision Support System (application), Intelligence Platform (vision). Repository name stable.
+
+## Proposed tool and orchestration evolution
+See [future tool orchestration](../architecture/future-tool-orchestration.md) for the T07–T17 catalogue, progressive screening, detailed assessment, financial assessment, authorized preservation and version-specific orchestration gates. Tool delivery is independent of AI maturity; no change to the V0.1 MVP.

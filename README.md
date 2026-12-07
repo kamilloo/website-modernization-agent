@@ -18,3 +18,6 @@ Evidence-based decision support for Polish SME website modernization. The system
 First use case: sequentially audit groups of websites with six independently executable tools, qualify potential candidates using evidence-backed rules, and emit individual and batch reports. No LLM required.
 
 This is a documentation-only baseline. Example data are synthetic. Do not commit customer data, raw audit artifacts or credentials.
+
+## Proposed successor design
+- [Future tool orchestration and proposed evolution (T07–T17)](docs/architecture/future-tool-orchestration.md)

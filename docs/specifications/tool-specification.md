@@ -16,3 +16,6 @@ T03 headers must be redacted before persistence; no cookies/secrets retained unn
 Execution order T01→T02→T03→T04→T05→T06. T01 rejection skips remaining network calls; T03 failure does not block independent T04/T05; T06 skipped if no suitable artifact. Shared safety checks apply even when individual tool called directly.
 
 Future extensions T07 crawler, T08 content analyzer, T09 screenshots, T10 performance, T11 accessibility, T12 SEO, T13 assets, T14 preservation, T15 cost, T16 ROI, T17 multidimensional scoring. Public snapshot is not a full hosting backup.
+
+## Extended tool catalogue
+See [future tool orchestration](../architecture/future-tool-orchestration.md#2-extended-tools-and-reuse-candidates) for proposed T07–T17 inputs, responsibilities, outputs, implementation research candidates and priorities. These are not approved implementations.

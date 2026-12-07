@@ -5,3 +5,7 @@
 - Defined UC-000 through UC-003, six tool boundaries, evidence contracts and sequential qualification.
 - Recorded architectural decisions, source and dependency research, evaluation criteria, risks and successor plan.
 - No implementation, benchmark, dependency lock, live audit or release tag yet.
+
+## Design extension — 2026-12-07
+- Documented future selective orchestration, T07–T17 proposed tool extensions, research candidates and successor evaluation gates.
+- Preserved sequential V0.1 scope and linked the new design from the existing architecture, roadmap and tool specification.

@@ -56,3 +56,6 @@ Normalize and deduplicate by audited target identity, not merely registrable dom
 
 ## Deployment
 Local Python CLI, JSON files, pytest and CI. Proposed Python 3.12+, uv lock, Ruff, optional mypy. No customer-facing deployment. SQLite, Streamlit, browser rendering, agents and production migration deferred. Public repository contains synthetic fixtures only. Future advisor reads evidence rather than holding privileged infrastructure credentials.
+
+## Future selective orchestration
+See [future tool orchestration and proposed evolution](future-tool-orchestration.md) for the progressive assessment workflow, branching decisions and successor tool catalogue. This is outside the V0.1 delivery boundary.
