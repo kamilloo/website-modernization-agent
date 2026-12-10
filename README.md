@@ -3,7 +3,7 @@ Website Modernization Intelligence Platform
 
 Evidence-based decision support for Polish SME website modernization. The system investigates; the consultant recommends; the owner decides.
 
-**Status:** v0.1 design baseline (2026-12-07); implementation and live evaluation not started.
+**Status** — M02 implementation pending independent review and human acceptance. Live evaluation is pending.
 
 ## Documentation
 - [Project baseline](docs/baseline/project-baseline-v0.1.md)
@@ -17,7 +17,7 @@ Evidence-based decision support for Polish SME website modernization. The system
 
 First use case: sequentially audit groups of websites with six independently executable tools, qualify potential candidates using evidence-backed rules, and emit individual and batch reports. No LLM required.
 
-This is a documentation-only baseline. Example data are synthetic. Do not commit customer data, raw audit artifacts or credentials.
+Example data are synthetic. Keep customer data, raw audit artifacts and credentials out of Git.
 
 ## Proposed successor design
 - [Future tool orchestration and proposed evolution (T07–T17)](docs/architecture/future-tool-orchestration.md)
@@ -35,4 +35,40 @@ Poland exclusively; English technical documentation, Polish customer-facing outp
 - [Package architecture](docs/architecture/package-architecture.md) · [S01 importer](docs/specifications/supply/S01-manual-importer.md) · [CLI](docs/specifications/cli-specification.md)
 - [Codex implementation task](docs/tasks/M02-codex-task.md)
 
-Specification approved; implementation pending. No T01 or network/AI runtime in M02.
+M02 provides shared data contracts and S01 local imports. Domain validation and normalization are planned for M03. The importer runs entirely offline.
+
+### Run locally
+
+Install uv and use the repository's Python 3.12 baseline.
+
+```bash
+uv sync --locked
+uv run --locked wma --help
+uv run --locked wma --version
+uv run --locked wma import --input input/website_groups.example.json --output output/import-result.json
+uv run --locked python -m website_modernization --help
+```
+
+The example imports two groups and four records with three distinct raw targets, one duplicate occurrence and zero rejections. Accepted targets retain their original spelling and group membership. The JSON contains a run ID, UTC timestamps, and a JSON path or starting CSV line for each record. Keep the original file alongside the result if you need to trace those locations later.
+
+Grouped and flat JSON and CSV accept UTF-8 with an optional BOM. CSV requires `group_id`, `group_name` and `website` headers. The importer accepts local regular files up to 5 MiB, at most 10,000 website records and at most 10,000 JSON group envelopes. CSV uses Python's default field limit of 131,072 characters. An invalid or conflicting group with an empty website array fails the import because there are no rows to reject. Explicit non-PL country metadata produces a scope-review warning.
+
+The CLI writes UTF-8 JSON by atomic replacement. Keep import artifacts private. Git ignores the `output/` directory.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Success, including explicit empty input collections |
+| 1 | Fatal read, parse or persistence failure |
+| 2 | Invalid CLI arguments |
+| 3 | Partial import with structured row rejections and a saved result |
+
+### Validate
+
+```bash
+uv run --locked ruff format --check .
+uv run --locked ruff check .
+uv run --locked mypy src
+uv run --locked pytest --cov=website_modernization --cov-report=term-missing
+```
+
+The suite covers M02-T01 through M02-T23 with synthetic data. CI installs the lock, runs these checks and verifies a wheel installed into a separate environment.

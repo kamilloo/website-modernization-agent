@@ -1,0 +1,46 @@
+[project]
+name = "website-modernization-agent"
+version = "0.1.0"
+description = "Evidence-based website modernization decision support"
+requires-python = ">=3.12"
+dependencies = ["pydantic>=2,<3"]
+
+[project.scripts]
+wma = "website_modernization.cli:main"
+
+[dependency-groups]
+dev = ["pytest", "pytest-cov", "ruff", "mypy"]
+
+[build-system]
+requires = ["hatchling==1.29.0"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+build-constraint-dependencies = [
+    "packaging==26.0",
+    "pathspec==1.0.4",
+    "pluggy==1.6.0",
+    "trove-classifiers==2026.1.14.14",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/website_modernization"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+patch = ["subprocess"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]

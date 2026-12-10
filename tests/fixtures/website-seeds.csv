@@ -1,0 +1,4 @@
+group_id,group_name,website,business_name,business_category,pkd_code,country,region,city,source_record_id,source_license
+G1,Synthetic,example.com,"Próba, sp. z o.o.",Test,62.01.Z,PL,Łódzkie,Łódź,csv-1,Synthetic fixtures
+G1,Synthetic,example.org,,,,,,Zielona Góra,,
+G2,Samples,example.com,,,,,,,,

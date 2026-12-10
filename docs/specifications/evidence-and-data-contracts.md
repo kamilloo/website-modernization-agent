@@ -15,12 +15,14 @@ Proposed typed Pydantic schemas; version 1.0, not implemented.
 
 Synthetic example:
 ```json
-{"evidence_id":"ev-001","subject":"https://example.com","attribute":"http.status_code","value":200,"evidence_type":"observed","source":"http_checker","observed_at":"2026-12-07T17:00:00Z","verification_status":"unverified"}
+{"evidence_id":"00000000-0000-4000-8000-000000000001","subject":"https://example.com","attribute":"http.status_code","value":200,"evidence_type":"observed","source":"http_checker","observed_at":"2026-12-07T17:00:00Z","verification_status":"unverified","supporting_evidence_ids":[],"details":{}}
 ```
-This is not a live observation. A successful tool can report an expired certificate or HTTP 503; separate tool status from target condition. Deterministic qualification must cite actual evidence IDs and versioned rules.
+The example is synthetic. A successful tool can report an expired certificate or HTTP 503. Tool status describes execution. Deterministic qualification must cite actual evidence IDs and versioned rules.
+
+Evidence with type `unknown` requires `value: null`. For `observed`, `reported`, `inferred` and `assumed` evidence, a null value means no value is available for that attribute while the type captures how the evidence was obtained. Zero and false are valid concrete values for those types. Values and details accept nested JSON with finite numbers and UTF-8 strings and object keys.
 
 ## M02 implementation contracts (approved scope, proposed field-level engineering defaults)
-Use Pydantic 2, explicit enums with lowercase serialized values consistent with existing envelope. Strict required string validation (nonblank; preserve original_url exactly), optional unknowns null, UUIDs, aware UTC timestamps normalized, nonnegative durations, JSON-compatible values. Reject naive timestamps; validate on construction and JSON round-trip. No untyped dictionaries as substitute for tool-specific models.
+Use Pydantic 2, explicit enums with lowercase serialized values consistent with the existing envelope, UUIDs, aware timestamps normalized to UTC, nonnegative durations and JSON-compatible values. Shared contracts require nonblank strings, preserve `original_url` exactly and represent optional unknowns as null. They reject naive timestamps and validate on construction and JSON round-trip. Use typed models for tool-specific data. The S01 adapter accepts blank optional source metadata as missing, warns about ignored fields and rejects malformed rows before constructing shared records.
 
 | Model | Fields / semantics |
 |---|---|
