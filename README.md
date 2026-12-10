@@ -3,7 +3,7 @@ Website Modernization Intelligence Platform
 
 Evidence-based decision support for Polish SME website modernization. The system investigates; the consultant recommends; the owner decides.
 
-**Status** — M02 implementation pending independent review and human acceptance. Live evaluation is pending.
+**Status** — M02 completed and merged on 2026-12-10. M03 (T01 Domain Validator) is next; live evaluation and V0.1 release remain pending. [M02 acceptance evidence](docs/evaluation/m02-acceptance.md).
 
 ## Documentation
 - [Project baseline](docs/baseline/project-baseline-v0.1.md)
@@ -30,7 +30,7 @@ Example data are synthetic. Keep customer data, raw audit artifacts and credenti
 
 Poland exclusively; English technical documentation, Polish customer-facing outputs. Track A first; Track B separate future repository. V0.1 unchanged. D09 remains open; repository currently public.
 
-## Current milestone — M02
+## Completed milestone — M02
 - [M02 specification](docs/planning/milestones/M02-foundation.md)
 - [Package architecture](docs/architecture/package-architecture.md) · [S01 importer](docs/specifications/supply/S01-manual-importer.md) · [CLI](docs/specifications/cli-specification.md)
 - [Codex implementation task](docs/tasks/M02-codex-task.md)

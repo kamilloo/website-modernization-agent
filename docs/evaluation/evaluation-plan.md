@@ -1,6 +1,6 @@
 # Evaluation plan
 
-No tests executed yet. Targets are hypotheses.
+M02 foundation tests executed and accepted; website audit and candidate evaluation targets remain hypotheses.
 
 ## Tool fixtures
 T01: IDNA, subdomains, invalid/unsafe URLs, PSL cases. T02: records, no data, NXDOMAIN, timeouts, refused. T03: 200/503, redirects, loops, private destinations, DNS rebinding, oversized/decompression responses, TLS errors. T04: trusted, expired, self-signed, mismatch, unavailable. T05: synthetic RDAP records, missing events, 404/429, service outage. T06: stored HTML/headers, known and unknown signatures, misleading signals, no network calls.
@@ -16,3 +16,6 @@ Future experiment: deterministic audit vs single agent vs selective tool calling
 
 ## Reference pilot
 [EC-001](reference-cases.md) is a proposed reference fixture, not a completed evaluation. Separate recorded historical, operator-reported and fresh tool observations. Named case approved for publication; raw evidence not authorized for public Git.
+## M02 results
+[Acceptance evidence](m02-acceptance.md): 96 tests passed, 419/419 statements covered in correction CI, synthetic import counts reconciled, installed wheel verified. No live website audit or benchmark performed.
+

@@ -1,6 +1,6 @@
 # Evidence and data contracts
 
-Proposed typed Pydantic schemas; version 1.0, not implemented.
+Version 1.0: M02 shared contracts implemented and accepted; later tool-specific and reporting schemas remain proposed. [Acceptance evidence](../evaluation/m02-acceptance.md).
 
 - WebsiteSeed: original URL, normalized hostname/domain, optional business name/category/country/region/city, source ID/record ID/license, collected_at, group memberships. Do not require personal contacts.
 - Group: group_id, name, websites; preserve input row identity.
@@ -21,7 +21,7 @@ The example is synthetic. A successful tool can report an expired certificate or
 
 Evidence with type `unknown` requires `value: null`. For `observed`, `reported`, `inferred` and `assumed` evidence, a null value means no value is available for that attribute while the type captures how the evidence was obtained. Zero and false are valid concrete values for those types. Values and details accept nested JSON with finite numbers and UTF-8 strings and object keys.
 
-## M02 implementation contracts (approved scope, proposed field-level engineering defaults)
+## M02 implementation contracts (accepted implementation)
 Use Pydantic 2, explicit enums with lowercase serialized values consistent with the existing envelope, UUIDs, aware timestamps normalized to UTC, nonnegative durations and JSON-compatible values. Shared contracts require nonblank strings, preserve `original_url` exactly and represent optional unknowns as null. They reject naive timestamps and validate on construction and JSON round-trip. Use typed models for tool-specific data. The S01 adapter accepts blank optional source metadata as missing, warns about ignored fields and rejects malformed rows before constructing shared records.
 
 | Model | Fields / semantics |

@@ -22,3 +22,6 @@ Audit inconsistencies: INC-001/009 independent capability/orchestration/business
 
 ## Milestone specification and implementation preparation — accepted approach
 The user agreed to incorporate documentation preparation into each milestone rather than complete all historical recovery first. [M02 specification](milestones/M02-foundation.md) addresses immediate package/contracts/importer/CLI/manifest preparation; remaining gaps follow relevant milestones. Historical backlog retained for traceability. No claim that all gaps are closed.
+## M02 closure
+GAP-007–008 package/interfaces and M02 portion of GAP-010 CLI and GAP-027 dependency manifest prepared and implemented; see [M02 acceptance](../evaluation/m02-acceptance.md). Historical estimates (GAP-026), later CLI/report specs and other remaining gaps are not claimed closed. Next preparation: M03 T01.
+

@@ -1,11 +1,11 @@
 # Milestones
 
-All are planned except documentation baseline, which is complete when committed. No implementation milestone claimed complete.
+M01 and M02 complete. M03–M12 planned; M03 next.
 
 | ID | Deliverable | Exit gate |
 |---|---|---|
-| M01 | Repo and design baseline | Documentation committed, assumptions identified |
-| M02 | Shared contracts and manual importer | Typed models and group fixtures |
+| M01 (complete) | Repo and design baseline | Documentation committed, assumptions identified |
+| M02 (complete) | Shared contracts and manual importer | Typed models and group fixtures |
 | M03 | T01 | Offline domain validation tests |
 | M04 | T02 + safe network foundation | DNS and security fixtures |
 | M05 | T03/T04 | Bounded HTTP and TLS evidence |
@@ -23,4 +23,4 @@ Prior milestones were expressed differently across discussion; this consolidated
 Before M02: recover package architecture, typed interfaces and proposed dependency manifest; related detail before respective milestones. See [documentation recovery backlog](documentation-recovery.md). M01 baseline committed; recovery is not complete. Track B milestones deferred; current milestones remain Track A. Reconcile M11 with V0.2 separately; no new timeline approved.
 
 ## M02 specification approved
-[Milestone specification and implementation preparation](milestones/M02-foundation.md) approved for implementation. [Codex task](../tasks/M02-codex-task.md). Preparation is part of each milestone, not a separate recovery phase. M02 implementation pending; M03 remains separate.
+[Milestone specification and implementation preparation](milestones/M02-foundation.md) approved for implementation. [Codex task](../tasks/M02-codex-task.md). Preparation is part of each milestone, not a separate recovery phase. M02 completed 2026-12-10 after human acceptance and verified merge of PR #1. See [acceptance evidence](../evaluation/m02-acceptance.md). M03 remains separate and next.

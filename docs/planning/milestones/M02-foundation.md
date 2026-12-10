@@ -1,5 +1,5 @@
 # M02 — Shared data contracts and manual website importer
-Status: specification approved for implementation 2026-12-10; implementation pending. Track A, V0.1. M01 complete; M03 T01 next. Poland only; English technical documentation/CLI, Polish customer-facing reports later.
+Status: COMPLETE — specification approved, implemented, independently reviewed, human accepted and merged 2026-12-10. Track A, V0.1. M01 complete; M03 T01 next. Poland only; English technical documentation/CLI, Polish customer-facing reports later.
 
 ## Scope and work breakdown
 | Task | Deliverable | Acceptance |
@@ -48,13 +48,13 @@ Traceability: FR-001 delivered; FR-002 raw records/memberships only (T01 normali
 Package 0.5–1h; models 1–2h; interfaces 0.5–1h; importer 1–2h; CLI 0.5–1h; tests/CI 1–2h; review/docs 0.5–1h. Total 5–10h, unmeasured, overlaps earlier V0.1 estimate, not additive. No new budget commitment.
 
 ## Definition of done
-- [ ] Installable package and resolved lockfile; dependency provenance/licence review recorded.
-- [ ] Typed shared models and protocols implemented.
-- [ ] JSON and CSV importer works; original input, source provenance and memberships preserved.
-- [ ] Invalid records structured; duplicates retained, raw counts reconciled.
-- [ ] CLI import and JSON persistence work, failure codes correct.
-- [ ] Unit/integration tests cover catalogue; no application network or LLM calls.
-- [ ] Formatting, lint, strict type checking, tests, smoke and GitHub Actions pass.
-- [ ] Technical README updated with actual commands and limitations.
-- [ ] Independent PR review and human acceptance before merge.
-No checked items or implementation results at specification commit.
+- [x] Installable package and resolved lockfile; dependency provenance/licence review recorded.
+- [x] Typed shared models and protocols implemented.
+- [x] JSON and CSV importer works; original input, source provenance and memberships preserved.
+- [x] Invalid records structured; duplicates retained, raw counts reconciled.
+- [x] CLI import and JSON persistence work, failure codes correct.
+- [x] Unit/integration tests cover catalogue; no application network or LLM calls.
+- [x] Formatting, lint, strict type checking, tests, smoke and GitHub Actions pass.
+- [x] Technical README updated with actual commands and limitations.
+- [x] Independent PR review and human acceptance before merge.
+All gates accepted for M02. [Final review, CI evidence and merge record](../../evaluation/m02-acceptance.md). 96 tests, 100% statement coverage (419/419) in correction CI; no independent local rerun. M03 not implemented.

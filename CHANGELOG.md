@@ -19,3 +19,8 @@
 ## M02 specification — 2026-12-10
 - Approved milestone preparation approach and M02 foundation scope; added implementation specifications, tests and Codex task.
 - No application code, dependency lock, CI result or release added yet.
+## M02 implementation accepted — 2026-12-10
+- PR #1 merged at 06bff50, accepted revision 95353ae; independent review corrections verified and human acceptance recorded.
+- Installable Python foundation, typed contracts, S01 manual importer, CLI and CI operational; 96 tests passed, 100% statement coverage in correction CI.
+- M02 complete; M03 next. No V0.1 release or production changes.
+
