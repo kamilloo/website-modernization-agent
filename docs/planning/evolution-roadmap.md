@@ -16,3 +16,6 @@ Market supply expands independently via existing aggregators. Long-term intellig
 
 ## Proposed tool and orchestration evolution
 See [future tool orchestration](../architecture/future-tool-orchestration.md) for the T07–T17 catalogue, progressive screening, detailed assessment, financial assessment, authorized preservation and version-specific orchestration gates. Tool delivery is independent of AI maturity; no change to the V0.1 MVP.
+
+## Accepted implementation priority
+Track A first; Track B architecture documented and implementation/repository creation deferred (D01/D02). The roadmap above applies to Track A; migration execution evolves independently when justified. Capability, business use case and AI orchestration maturity need not advance together. Reuse Codex in Track B (D04). See [track boundaries](../architecture/track-boundaries.md).

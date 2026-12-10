@@ -20,3 +20,6 @@ Earlier tool-review line items: shared models 2–3h; T01 1–2; T02 1–2; T03 
 - [ ] Review release and tag v0.1 only after gates pass.
 
 First implementation: package skeleton, shared Pydantic contracts, T01 offline fixtures, then T02 and network security before HTTP.
+
+## Accepted scope confirmation
+D03 preserves S01 + T01–T06, sequential execution, reports. Track A only; no Codex runtime, migration, production credentials or Track B dependency. D07 requires related documentation recovery before implementation. The 24–42h sum was already correct in the prior estimate, not a correction. No new effort commitment.

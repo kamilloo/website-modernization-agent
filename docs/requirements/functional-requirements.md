@@ -26,3 +26,6 @@ P0 = v0.1 mandatory; P1 = extension; P2 = successor. Proposed acceptance tests b
 | FR-020 | P2 | Optional selective orchestration/agent | Demonstrated incremental benefit over baseline |
 
 Not in scope: automated sales outreach, authentication bypass, vulnerability exploitation, automatic migration or DNS changes. Technical audit must not assert customer costs or hidden backend absence.
+
+## Scope refinement
+Poland only; Polish customer-facing outputs (D08). FR-001–016 remain V0.1 scope. UC-003 produces recommendation; future versioned project brief handoff (D05) is successor functionality. No production changes in Track A.

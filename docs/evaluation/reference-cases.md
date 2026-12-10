@@ -1,0 +1,3 @@
+# Reference evaluation cases
+## EC-001 — Floors Durka (proposed fixture)
+[PoC-001](../case-studies/floors-durka-proof-of-concept.md) and [evaluation](../case-studies/poc-001-evaluation.md). Historical legacy state unavailable, incomplete recovery; do not fabricate historical DNS/HTTP/TLS observations. Expected historical outcome: potential restoration candidate subject to recorded evidence. Modern state: fresh read-only T01–T06 observations after implementation; do not assert no further opportunity. Historical operator observations separate from live tool results. Synthetic finance fixture 800 minus 62.72 = 737.28 PLN annual infrastructure savings, 92.16% reduction; assumptions, not invoices. Raw customer evidence stays private. No fixture execution yet.

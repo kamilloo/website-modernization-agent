@@ -1,0 +1,18 @@
+# Decision history and approvals
+## 2026-12-10 — user approval
+| Decision | Status | Meaning |
+|---|---|---|
+| D01 | Accepted | Implement Track A first |
+| D02 | Accepted | Separate repositories; defer creation of Track B repository |
+| D03 | Accepted | Preserve V0.1 scope: S01 + T01–T06, sequential group/website audit, qualification and reports |
+| D04 | Accepted | Reuse Codex for future migration implementation; no proprietary coding agent required |
+| D05 | Accepted | Versioned Modernization Project Brief between tracks; exact schema pending |
+| D06 | Accepted | User authorizes publication of named Floors Durka case study |
+| D07 | Accepted | Recover missing project documentation before related implementation milestones |
+| D08 | Accepted | English technical documentation, Polish customer-facing outputs |
+| D09 | Open | Prefer private repository; no visibility change authorized |
+
+Previously confirmed: Poland exclusive market; evidence-based decision support; consultant recommends and customer decides; deterministic tools first; modular sequential UC-001. Earlier one-repository direction refined to one per coherent system, not one per agent. Technical choices, successor tool details and roadmap experiments remain proposals unless explicitly accepted.
+
+## Historical progression
+Original concept → feasibility review → decision-support vision → modular toolkit → grouped sequential discovery → reuse of aggregators and technical libraries → future selective orchestration → pilot evidence → split into Track A and deferred Track B. Preserve superseded proposals in historical records, not active requirements.

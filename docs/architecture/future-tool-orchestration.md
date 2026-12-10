@@ -85,3 +85,6 @@ Tool extensions and supply adapters evolve independently of the AI architecture.
 Review candidate GitHub implementations for T07–T14 using the same build-versus-reuse criteria as T01–T06: licence of code/data, maintenance, integration, artifact reuse, network control, security, evidence attribution, testability and performance. Prefer lightweight deterministic business logic for T15–T17. Compare fixed sequential screening against selective rules and agents on the same frozen evaluation cases; measure candidate precision/recall, evidence completeness, missed opportunities, runtime, network requests, API cost and reviewer effort. No empirical tests, library installations or licence validation have been completed for these successor tools.
 
 See [evolution roadmap](../planning/evolution-roadmap.md), [MVP plan](../planning/mvp-plan.md), [evaluation plan](../evaluation/evaluation-plan.md) and [risk register](../risk-register.md).
+
+## Accepted track separation (2026-12-10)
+The diagram represents an umbrella lifecycle, not a single executable repository. The approved project brief and human authorization separate Track A from deferred Track B. T13–T14 ownership proposed for Track B; assessment tool reuse via stable interfaces. See [track boundaries](track-boundaries.md).

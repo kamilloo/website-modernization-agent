@@ -21,3 +21,11 @@ This is a documentation-only baseline. Example data are synthetic. Do not commit
 
 ## Proposed successor design
 - [Future tool orchestration and proposed evolution (T07–T17)](docs/architecture/future-tool-orchestration.md)
+
+## Approved architecture update — 2026-12-10
+- [Decision approvals D01–D09](docs/decisions/decision-history.md) · [Open decisions](docs/decisions/open-decisions.md)
+- [Track A / Track B boundaries](docs/architecture/track-boundaries.md) · [Modernization Project Brief](docs/specifications/modernization-project-brief.md)
+- [PoC-001 case study and evaluation](docs/case-studies/README.md) · [Reference cases](docs/evaluation/reference-cases.md)
+- [Documentation recovery backlog](docs/planning/documentation-recovery.md)
+
+Poland exclusively; English technical documentation, Polish customer-facing outputs. Track A first; Track B separate future repository. V0.1 unchanged. D09 remains open; repository currently public.

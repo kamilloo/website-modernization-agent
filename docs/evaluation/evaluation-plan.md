@@ -13,3 +13,6 @@ Initial manually reviewed 30-site set: 10 informational, 6 CMS, 4 JS, 4 legacy b
 Proposed targets: >=95% core factual accuracy and execution coverage, 100% schema validity after validation, zero unsupported claims in approved reports, zero unsafe requests. Track candidate precision/recall, unknown rate, human correction, runtime, network requests and cost per candidate. 100 sites/20 qualified and 80% manual research reduction are original hypotheses, not release guarantees. Compare against timed manual baseline.
 
 Future experiment: deterministic audit vs single agent vs selective tool calling vs supervisor multi-agent on same frozen data; compare accuracy, evidence completeness, time, API cost, reliability and reviewer effort. Advance only for measured benefit.
+
+## Reference pilot
+[EC-001](reference-cases.md) is a proposed reference fixture, not a completed evaluation. Separate recorded historical, operator-reported and fresh tool observations. Named case approved for publication; raw evidence not authorized for public Git.

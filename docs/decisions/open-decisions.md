@@ -1,0 +1,3 @@
+# Open decisions
+D09: repository visibility. Current repository public; no change requested. D06 authorizes named case study, not arbitrary future customer disclosures.
+Other unresolved items: final T06 package identity, engine/data licensing and evaluation; source selection after sample comparison; qualification rule precedence and thresholds; exact typed schemas and CLI; priority semantics for successor financial tools; financial provider price and evidence repository interfaces; independent release roadmap details; private archival location; commercial service pricing; eventual Track B stack and use case numbering. No autonomous migration authorization. Resolve each before its related milestone, not before all V0.1 development.

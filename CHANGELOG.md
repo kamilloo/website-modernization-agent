@@ -9,3 +9,9 @@
 ## Design extension — 2026-12-07
 - Documented future selective orchestration, T07–T17 proposed tool extensions, research candidates and successor evaluation gates.
 - Preserved sequential V0.1 scope and linked the new design from the existing architecture, roadmap and tool specification.
+
+## Approved scope and case study — 2026-12-10
+- Recorded D01–D08 accepted, D09 open; Poland-only scope and language policy.
+- Refined architecture to Track A first and separate deferred Track B; proposed versioned project brief.
+- Published approved PoC-001 and evaluation; added reference case and documentation recovery backlog.
+- Preserved V0.1 scope; no implementation or repository visibility change.

@@ -13,3 +13,6 @@ Input: candidate evidence, verified customer invoices, required services, compar
 
 ## UC-003 — Modernization Recommendation (successor)
 Input: UC-001 and UC-002, customer requirements and confirmed dependencies. Output: options, tradeoffs, evidence, uncertainties, estimated costs and recommendation in owner-friendly language. Human review before communication; owner accepts, rejects or defers. Migration separate authorized project: preserve content/source/database/DNS/email, verify recovery or reconstruction, staging and acceptance, explicit cutover approval, rollback, production verification and handover. Never decommission until dependencies and recovery are verified.
+
+## Track boundary clarification
+UC-000–003 belong to Track A. Execution lifecycle described in UC-003 is a separate authorized Track B project, not Track A functionality. Proposed UC-004–010 decomposition (preparation, preservation, specification, implementation, quality, deployment, handover) is not yet approved numbering. Poland exclusive, Polish customer recommendations. See [track boundaries](../architecture/track-boundaries.md).

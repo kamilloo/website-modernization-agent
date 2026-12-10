@@ -1,0 +1,21 @@
+# Documentation recovery backlog
+D07 accepted: recover project knowledge before related implementation milestones. This is a backlog, not a claim that all historical material has been recovered. Preserve original language, distinctions between accepted/proposed/superseded, dated sources, assumptions and publication restrictions. No scope expansion.
+
+| Gap | Work | Gate |
+|---|---|---|
+| GAP-001 | Anonymized original concept, original phases and baseline evolution; private archive location unverified | Historical recovery |
+| GAP-002 | Feasibility, SWOT, independent development tracks | Business validation |
+| GAP-003–006 | Acquisition funnel, unit economics, cost scenarios, alternative business models | UC-002/003 |
+| GAP-007–008 | Package hierarchy, typed interfaces and contracts | M02 |
+| GAP-009 | Detailed T01–T06 per-tool specs and examples | Before respective tools |
+| GAP-010 | CLI commands, exit codes, output conventions | M02/M07 |
+| GAP-011–012 | Report schemas, synthetic examples, qualification decision table | M07 |
+| GAP-013–014 | Historical score and multidimensional T17 rationale | UC-002/003 |
+| GAP-015–017 | Full supply register, dated supplier claims and extraction examples | M09 |
+| GAP-018–020 | Complete library alternatives, T06 identity, subjective reuse estimates clearly labelled or excluded | Respective tools |
+| GAP-021–022 | Expanded ADR rationale and decision chronology | Before affected decisions |
+| GAP-023–024 | Detailed risks, migration method and customer publishing patterns | Track B planning |
+| GAP-025 | KPI register and requirements/test traceability | M08 |
+| GAP-026–027 | Historical effort estimates and proposed dependency manifest | M02 planning |
+
+Audit inconsistencies: INC-001/009 independent capability/orchestration/business maturity; INC-002 S01 only required at V0.1 (D03 resolves); INC-003 successor priorities need definition; INC-004 T06 unselected; INC-005/006 price and evidence repositories; INC-007 D06 named case authorized, future financial disclosure case-specific; INC-008 private archive not verified; INC-010 risk ownership unassigned; INC-011 remove misleading corrected-sum wording; INC-012 D09 remains open. Do not silently convert prior suggestions into decisions. Detailed recovery is still pending except documents explicitly added/updated.

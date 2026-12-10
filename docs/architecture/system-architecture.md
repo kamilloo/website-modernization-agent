@@ -59,3 +59,6 @@ Local Python CLI, JSON files, pytest and CI. Proposed Python 3.12+, uv lock, Ruf
 
 ## Future selective orchestration
 See [future tool orchestration and proposed evolution](future-tool-orchestration.md) for the progressive assessment workflow, branching decisions and successor tool catalogue. This is outside the V0.1 delivery boundary.
+
+## Accepted repository boundary refinement
+[Track boundaries](track-boundaries.md) supersede earlier single-repository assumptions for execution. Track A UC-000–003 is active; approved project brief is the handover to deferred Track B. The V0.1 diagram and scope remain unchanged. Production operations are outside Track A.

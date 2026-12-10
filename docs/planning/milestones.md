@@ -18,3 +18,6 @@ All are planned except documentation baseline, which is complete when committed.
 | M12 | Multi-agent comparison | Go/no-go based on metrics |
 
 Prior milestones were expressed differently across discussion; this consolidated order is a proposed reconciliation. No calendar dates or GitHub milestone objects created.
+
+## Approved recovery gate
+Before M02: recover package architecture, typed interfaces and proposed dependency manifest; related detail before respective milestones. See [documentation recovery backlog](documentation-recovery.md). M01 baseline committed; recovery is not complete. Track B milestones deferred; current milestones remain Track A. Reconcile M11 with V0.2 separately; no new timeline approved.

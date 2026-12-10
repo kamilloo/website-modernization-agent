@@ -31,3 +31,24 @@
 | ADR-025 | Proposed | Public repo contains synthetic examples only | Customer records and original pilot document retained privately |
 
 Review triggers: first implementation, dependency/licence changes, security test failure, source restrictions, evidence quality failure, measured business performance. Record superseding decisions rather than silently rewriting accepted history.
+
+## 2026-12-10 additions and refinements
+| ID | Status | Decision / context | Consequence |
+|---|---|---|---|
+| ADR-026 | Accepted | Poland exclusive target market | No foreign market expansion |
+| ADR-027 | Accepted | Polish customer-facing outputs; English technical docs (D08) | Locale boundary |
+| ADR-028 | Proposed | PLN financial calculation default | Confirm detailed VAT and currency policy |
+| ADR-029 | Proposed | Prefer Polish registers and PKD | Source validation required |
+| ADR-030 | Proposed | Reuse international libraries within Polish scope | No foreign market requirement |
+| ADR-031 | Accepted for PoC-001 | Publish named case study (D06) | Not blanket permission for future clients |
+| ADR-032 | Accepted | Separate decision support and execution (D02); refines ADR-002 | One repository per coherent system |
+| ADR-033 | Proposed | Pilot reference case EC-001 | Historical/live evidence separate |
+| ADR-034 | Proposed | Distinguish human orchestration from autonomous agents | No unsupported autonomy claims |
+| ADR-035 | Accepted | Reuse Codex for future execution (D04) | No runtime requirement for Track A |
+| ADR-036–038 | Proposed | Reuse checks, verified recovery, preserve failed operations | Detailed execution gates pending |
+| ADR-039 | Accepted | Track A first (D01) | Track B deferred |
+| ADR-040 | Accepted | Separate Track B repository later (D02) | No creation now |
+| ADR-041 | Accepted | Versioned project brief (D05) | Exact schema proposed |
+| ADR-042–044 | Proposed | Independent releases, shared tools, privilege isolation | Implementation details pending |
+
+D03 preserves V0.1; D07 approves documentation recovery. ADR-025 refined by D06: named PoC-001 approved, other customer records remain protected; private archive location not verified. D09 open: visibility remains public. See [decision history](decision-history.md) for precise approvals.

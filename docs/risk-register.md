@@ -18,3 +18,6 @@ Qualitative planning judgments, not empirical probabilities. Owners are proposed
 | Public repo disclosure | High | No customer identifiers, invoices, credentials or raw audits |
 
 Original pilot exposed preservation and domain lifecycle risks. No verified current customer status or legal opinion is asserted here. Reassess after fixture results and first permitted pilot.
+
+## Pilot and scope updates
+Observed recovery gaps and GitHub permission failure are documented in [PoC-001 evaluation](case-studies/poc-001-evaluation.md). Explicitly track missing originals, screenshot reconstruction, failed permissions, rollback untested and legal review pending. Named publication authorized for this case only; future data disclosure requires review. Risk owners remain unassigned. Track B privileged operations deferred.
