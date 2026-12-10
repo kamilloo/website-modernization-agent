@@ -56,5 +56,5 @@ ValidatedDomain accepted in M03; DNSRecord/DNSResult M04; HttpArtifact/Certifica
 ## M03 accepted typed extension
 [ValidatedDomain and T01 result/status mapping](tools/T01-domain-validator.md) defines normalized identity, offline validation and evidence. Shared M02 contracts remain unchanged; explicit redaction exception for sensitive rejected inputs, original private S01 record retained. M03 accepted and merged; see [acceptance](../evaluation/m03-acceptance.md).
 
-## M04 proposed typed extension
-[DNSRequest, DNSRecord, DNSQueryResult and DNSResult](tools/T02-dns-checker.md) and [resolution proof / destination policy](network-security.md) extend accepted M02/M03 contracts. DNS observations separate from connection authorization; typed per-query outcomes, counts and applied versions, unknowns remain null. Implementation pending.
+## M04 typed extension
+[DNSRequest, DNSRecord, DNSQueryResult and DNSResult](tools/T02-dns-checker.md) and [resolution proof / destination policy](network-security.md) extend accepted M02/M03 contracts. DNS observations separate from connection authorization; typed per-query outcomes, counts and applied versions, unknowns remain null. See the [M04 implementation evaluation](../evaluation/m04-implementation.md).

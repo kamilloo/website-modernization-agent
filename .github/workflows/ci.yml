@@ -35,6 +35,11 @@ jobs:
           uv run --locked wma domain https://WWW.example.com/oferta --output output/domain-result.json
           uv run --locked wma domain example.com
           uv run --locked python -m website_modernization domain example.com
+          uv run --locked wma dns --help
+          code=0
+          uv run --locked wma dns example.com --resolver 9.9.9.9 --output output/dns-blocked.json || code=$?
+          test "$code" -eq 3
+          python3 -c 'import json; from pathlib import Path; result = json.loads(Path("output/dns-blocked.json").read_text()); assert result["status"] == "blocked" and result["data"] is None'
       - name: Build and install wheel
         run: |
           uv build --wheel --out-dir output/dist
@@ -57,3 +62,5 @@ jobs:
           XDG_CACHE_HOME="$cache_dir" TLDEXTRACT_CACHE="$cache_dir/psl" wheel-env/bin/wma domain https://WWW.example.com/oferta --output wheel-domain.json
           test ! -e "$cache_dir/psl"
           python3 -c 'import json; from pathlib import Path; result = json.loads(Path("wheel-domain.json").read_text()); assert result["status"] == "success"; data = result["data"]; assert data["is_valid"] is True; assert (data["hostname"], data["registrable_domain"], data["normalized_url"]) == ("www.example.com", "example.com", "https://www.example.com/oferta")'
+          wheel-env/bin/wma dns --help
+          wheel-env/bin/python "$GITHUB_WORKSPACE/tests/offline/dns_smoke.py"

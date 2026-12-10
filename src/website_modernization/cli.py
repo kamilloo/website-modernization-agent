@@ -7,12 +7,15 @@ from typing import Never
 
 from pydantic import ValidationError
 
+from .models.dns import DNSRequest, DNSResult
 from .models.domain import ValidatedDomain
 from .models.import_result import ImportStatus
 from .models.tool import ToolRequest, ToolResult, ToolStatus
+from .network.policy import MAX_OUTPUT, ResolverConfig
 from .supply.base import WebsiteSource
 from .supply.manual_importer import ImportFailure, ManualImporter
 from .tools.base import Tool
+from .tools.dns_checker import DNSChecker
 from .tools.domain_validator import (
     CONFIG_VERSION,
     MAX_PSL_TIMEOUT_SECONDS,
@@ -23,7 +26,9 @@ from .tools.domain_validator import (
 
 class _ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> Never:
-        super().error("Invalid domain arguments." if self.prog == "wma domain" else message)
+        if self.prog in {"wma domain", "wma dns"}:
+            message = f"Invalid {self.prog.split()[-1]} arguments."
+        super().error(message)
 
 
 def _persist_json(document: str, output_path: Path) -> None:
@@ -82,7 +87,54 @@ def _run_domain(target: str, output_path: Path | None) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def _run_dns(
+    target: str,
+    address: str | None,
+    allow_network: bool,
+    timeout: float,
+    output_path: Path | None,
+    checker: Tool[DNSRequest, ToolResult[DNSResult]],
+) -> int:
+    try:
+        request = DNSRequest(
+            target=target,
+            allow_network=allow_network,
+            timeout=timeout,
+            resolver=ResolverConfig(address=address) if address is not None else None,
+        )
+    except ValidationError:
+        print("Invalid DNS request.", file=sys.stderr)
+        return 2
+    result = checker.execute(request)
+    document = result.model_dump_json()
+    try:
+        if len(document.encode("utf-8")) + 1 > MAX_OUTPUT:
+            raise OSError("DNS output limit exceeded.")
+        if output_path is None:
+            print(document)
+        else:
+            _persist_json(document, output_path)
+            if result.data is None:
+                print(result.status.value)
+            else:
+                print(
+                    f"{result.status.value}: completed={result.data.completed_count}/"
+                    f"{result.data.planned_count}"
+                )
+            print(f"Output: {str(output_path)!r}")
+    except (OSError, RuntimeError, UnicodeError):
+        print("DNS check failed: could not write the result.", file=sys.stderr)
+        return 1
+    if result.status == ToolStatus.SUCCESS:
+        return 0
+    return 3 if result.status in {ToolStatus.PARTIAL, ToolStatus.BLOCKED} else 1
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    dns_checker: Tool[DNSRequest, ToolResult[DNSResult]] | None = None,
+) -> int:
     parser = _ArgumentParser(prog="wma", description="Website modernization tools")
     parser.add_argument(
         "--version", action="version", version=version("website-modernization-agent")
@@ -94,13 +146,33 @@ def main(argv: list[str] | None = None) -> int:
     domain = commands.add_parser("domain", help="Validate a domain or URL offline")
     domain.add_argument("target", metavar="TARGET")
     domain.add_argument("--output", type=Path)
+    dns = commands.add_parser(
+        "dns", help="Observe DNS via an explicitly configured resolver", allow_abbrev=False
+    )
+    dns.add_argument("target", metavar="TARGET")
+    dns.add_argument("--resolver", metavar="IP")
+    dns.add_argument("--allow-network", action="store_true")
+    dns.add_argument("--timeout", type=float, default=60.0, metavar="SECONDS")
+    dns.add_argument("--output", type=Path)
     args, extra = parser.parse_known_args(argv)
     if extra:
         if args.command == "domain":
             domain.error("Invalid domain arguments.")
+        if args.command == "dns":
+            dns.error("Invalid DNS arguments.")
         parser.error(f"unrecognized arguments: {' '.join(extra)}")
     if args.command == "domain":
         return _run_domain(args.target, args.output)
+
+    if args.command == "dns":
+        return _run_dns(
+            args.target,
+            args.resolver,
+            args.allow_network,
+            args.timeout,
+            args.output,
+            dns_checker if dns_checker is not None else DNSChecker(),
+        )
 
     source: WebsiteSource = ManualImporter()
     try:

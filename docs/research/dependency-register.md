@@ -6,7 +6,7 @@ M02 and M03 selections and checks appear below. Later milestone dependencies are
 |---|---|---|
 | pydantic | Typed models | Selected for M02 |
 | tldextract / idna | T01 | Selected and accepted for M03 |
-| dnspython | T02 | Proposed adopt |
+| dnspython | T02 | Pinned for M04 review |
 | httpx | T03/T05 | Proposed adopt |
 | ssl/socket | T04 standard library | Proposed adopt |
 | cryptography | T04 X.509 | Proposed adopt |
@@ -82,3 +82,14 @@ Code licences were checked against installed wheel metadata and bundled licence 
 
 The exact direct-package upstream licence files matched the installed copies byte for byte. At verification time, PyPI's exact-version metadata returned no vulnerability entries and at least one non-yanked artifact for each of the eight new distributions. This check is limited to reported PyPI metadata for those releases. [PyPI idna metadata](https://pypi.org/pypi/idna/3.21/json) · [PyPI tldextract metadata](https://pypi.org/pypi/tldextract/5.4.0/json).
 M03 accepted 2026-12-10; [review record](../evaluation/m03-acceptance.md). Dependency and PSL licence/advisory verification is implementer-reported, not independently repeated in review. CR-M03-006 controlled freshness/update procedure remains open for M08; no runtime PSL updates. CR-M03-005 adapter performance benchmark deferred to M07.
+
+
+## M04 dnspython verification
+
+Verified on 2026-12-10 with CPython 3.12.16 and uv 0.13.13 on Linux x86_64. The manifest selects dnspython **2.9.2**, ISC, without extras. Installed metadata shows zero unconditional dependencies. The release wheel's bundled licence matched the upstream v2.9.2 licence byte for byte (SHA-256 `c3ea3ff5654b329c19d3bc5f7481af623c3dded4a6145585499f843ad3d741cd`). This integration adds no external dataset. [Release metadata](https://pypi.org/pypi/dnspython/2.9.2/json) · [Upstream licence](https://github.com/rthalley/dnspython/blob/v2.9.2/LICENSE).
+
+The PyPI release advisory list was empty and the GitHub Advisory Database query for `pip` and `dnspython@2.9.2` returned no matching entries. The upstream advisories list two older resource-consumption issues. The recorded affected ranges end before 2.9.2 and 2.9.0 respectively. These checks cover known published advisories on the verification date. [GitHub advisory fixed in 2.9.2](https://github.com/rthalley/dnspython/security/advisories/GHSA-vvf4-9x63-8xvv) · [GitHub advisory fixed in 2.9.0](https://github.com/rthalley/dnspython/security/advisories/GHSA-45c3-73f7-pv4m).
+
+PyPI listed both artifacts as non-yanked and their hashes matched the lock. The wheel SHA-256 is `af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8`. The source distribution SHA-256 is `8d4d39a513e649d634004ce4d39ade2352efcea472a0247535a5c2d18a9d7ba9`. The updated lock SHA-256 is `ca0e70d8674620617109b36310580455c64fb524ca92ab6d41929263e002ee9b`. The lock diff adds dnspython only.
+
+T02 uses `dns.message.make_query` and `dns.query.udp` / `dns.query.tcp` with supplied numeric resolver sockets. Synthetic wire fixtures exercise response source and question checks, truncation fallback, class and RCODE handling, malformed responses, typed payloads and transport failures. Application deadlines use monotonic remaining time on each blocking socket operation. T02 performs no discovery of system resolver settings. [dnspython query API](https://dnspython.readthedocs.io/en/stable/query.html) · [M04 evaluation](../evaluation/m04-implementation.md).
