@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+        with:
+          version: "0.13.13"
+      - name: Install locked environment
+        run: uv sync --locked
+      - name: Check and test offline
+        env:
+          UV_OFFLINE: "1"
+        run: |
+          uv run --locked ruff format --check .
+          uv run --locked ruff check .
+          uv run --locked mypy src
+          uv run --locked pytest --cov=website_modernization --cov-report=term-missing
+          export PYTHONPATH="$PWD/tests/offline"
+          uv run --locked wma --help
+          uv run --locked wma --version
+          uv run --locked wma import --input input/website_groups.example.json --output output/import-result.json
+      - name: Build and install wheel
+        run: |
+          uv build --wheel --out-dir output/dist
+          uv export --locked --no-dev --no-emit-project --output-file output/runtime.txt
+          uv venv output/wheel-env
+          uv pip sync --require-hashes --python output/wheel-env/bin/python output/runtime.txt
+          uv pip install --offline --no-deps --python output/wheel-env/bin/python output/dist/*.whl
+      - name: Verify installed wheel
+        env:
+          PYTHONPATH: ${{ github.workspace }}/tests/offline
+        working-directory: output
+        run: |
+          wheel-env/bin/wma --version
+          wheel-env/bin/python -m website_modernization --help
+          wheel-env/bin/wma import --input ../input/website_groups.example.json --output wheel-result.json
+          python3 -c 'import json; from pathlib import Path; assert json.loads(Path("wheel-result.json").read_text())["counts"] == {"group_count": 2, "input_records": 4, "accepted_records": 4, "rejected_records": 0, "distinct_raw_targets": 3, "duplicate_occurrences": 1}'

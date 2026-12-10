@@ -1,0 +1,11 @@
+{
+  "seeds": [
+    {"group_id": "G1", "group_name": "Synthetic", "website": " Example.com ", "source_record_id": "synthetic-1", "city": "Łódź"},
+    {"group_id": "G2", "group_name": "Samples", "website": "example.com", "country": "DE"},
+    {"group_id": "G1", "group_name": "Synthetic", "website": " Example.com ", "contact": "synthetic-only"},
+    {"group_id": "G1", "group_name": "Synthetic", "website": "https://example.com"},
+    {"group_id": "G2", "group_name": "Samples", "website": "www.example.com"},
+    {"group_id": "G2", "group_name": "Samples", "website": "Example.com"},
+    {"group_id": "G2", "group_name": "Samples", "website": "example.com"}
+  ]
+}
