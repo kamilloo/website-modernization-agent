@@ -99,3 +99,6 @@ Next: M04 — T02 DNS Checker and safe network foundation. T01 is not proof of d
 
 ## Next milestone — M04
 [Milestone specification](docs/planning/milestones/M04-dns-network-foundation.md) · [T02 DNS](docs/specifications/tools/T02-dns-checker.md) · [Safe network foundation](docs/specifications/network-security.md) · [Codex task](docs/tasks/M04-codex-task.md). Prepared, implementation pending. No direct target connections; explicit recursive resolver and opt-in. Actual HTTP/TLS integration M05.
+
+## Commercial planning — WMS
+[Website Modernization Service campaign](docs/commercial/README.md): planned Polish customer-facing landing page at wms.kamilpietka.dev, independent of technical milestones. Named marketing case study requires customer permission; implementation repository decision deferred.
