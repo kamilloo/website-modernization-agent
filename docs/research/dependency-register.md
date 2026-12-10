@@ -1,11 +1,11 @@
 # Dependency register
 
-M02 selections and checks appear below. Later milestone dependencies are proposed.
+M02 and M03 selections and checks appear below. Later milestone dependencies are proposed.
 
 | Dependency | Role | Status |
 |---|---|---|
 | pydantic | Typed models | Selected for M02 |
-| tldextract / idna | T01 | Proposed adopt |
+| tldextract / idna | T01 | Selected for M03, pending acceptance |
 | dnspython | T02 | Proposed adopt |
 | httpx | T03/T05 | Proposed adopt |
 | ssl/socket | T04 standard library | Proposed adopt |
@@ -54,3 +54,30 @@ SHA-256 of `uv.lock` is `aecd40822c449763f64685804ab2b86f5841510c43b2f7ae2f0314a
 License evidence came from installed distributions' license metadata and bundled files, plus upstream files or GitHub license metadata for uv and both actions. Verified that the selected PyPI releases had published artifacts, checked project links and queried PyPI's version advisory lists. All queried lists were empty. This review covers the listed distributions and CI tools. The repository has no declared project license, and no third-party dataset is distributed by M02.
 
 Setup uses package registries. The importer and test fixtures use local files only, and the test harness blocks socket operations. Locked sync, Ruff formatting and linting, strict mypy and 96 tests passed locally after the independent review corrections with 100% statement coverage. The wheel built with Hatchling, installed into an isolated environment with hash-checked runtime dependencies, and passed the same synthetic import count check as the editable installation.
+
+## M03 selections and verification
+
+CPython 3.12.16 on Linux x86_64, uv 0.13.13, PyPI artifacts. The two direct dependencies are pinned in `pyproject.toml`, and `uv.lock` pins and hashes the resolved artifacts. All M02 package versions were preserved. The M03 lockfile SHA-256 is `52c3dbd6b87cf9869fbb69a12d652ed8d9609f3acdd552f1bd1021f2a1aed4b6`.
+
+| Role | Distribution | Resolved version | Code licence |
+| --- | --- | --- | --- |
+| Direct | [idna](https://github.com/kjd/idna/tree/v3.21) | 3.21 | BSD-3-Clause |
+| Direct | [tldextract](https://github.com/john-kurkowski/tldextract/tree/5.4.0) | 5.4.0 | BSD-3-Clause |
+| Transitive | [filelock](https://github.com/tox-dev/filelock) | 4.4.2 | MIT |
+| Transitive | [requests](https://github.com/psf/requests) | 2.34.2 | Apache-2.0 |
+| Transitive | [requests-file](https://github.com/dashea/requests-file) | 3.0.1 | Apache-2.0 |
+| Transitive | [certifi](https://github.com/certifi/python-certifi) | 2026.11.20 | MPL-2.0 |
+| Transitive | [charset-normalizer](https://github.com/jawah/charset_normalizer) | 3.5.3 | MIT |
+| Transitive | [urllib3](https://github.com/urllib3/urllib3) | 2.8.0 | MIT |
+
+Code licences were checked against installed wheel metadata and bundled licence files. The corresponding upstream release licences were checked for both direct packages. The transitive certifi CA bundle ships under MPL-2.0 and is unused by T01. [idna licence](https://github.com/kjd/idna/blob/v3.21/LICENSE.md) · [tldextract licence](https://github.com/john-kurkowski/tldextract/blob/5.4.0/LICENSE).
+
+`idna` supplies UTS #46 mapping with STD3 rules followed by IDNA2008 encoding. The synthetic fixtures verify Polish U-label/A-label equivalence, nontransitional handling of sharp S, and rejection of invalid IDNA and DNS label lengths. `tldextract` extracts structure from the validated hostname through its public API. The configured extractor uses `suffix_list_urls=()`, `cache_dir=None`, `fallback_to_snapshot=True` and `include_psl_private_domains=False`. A dedicated subprocess suppresses urllib3's import-time IPv6 loopback bind and ignores tldextract environment overrides without changing the caller's socket settings. Socket-audited fixtures verify first use without a cache, including when the cache path is unusable.
+
+### Public Suffix List data
+
+- Source distribution file `tldextract/.tld_set_snapshot` from release 5.4.0. The installed bytes match the upstream release file. SHA-256 `b69315c085d53972724b8f2df111ffc329b0c84fe0a47d62c8c91655cc774a38`. [Release snapshot](https://github.com/john-kurkowski/tldextract/blob/5.4.0/tldextract/.tld_set_snapshot).
+- Snapshot header version `2025-04-07_15-51-09_UTC` and PSL commit `5fc8d12c1624ddbc56a80e944aca151a8ee466a1`. The upstream PSL at that commit differs only by the generated version and commit lines and their following blank line. The packaged data header and upstream licence both identify MPL-2.0. [PSL distribution source](https://publicsuffix.org/list/) · [Pinned PSL data](https://github.com/publicsuffix/list/blob/5fc8d12c1624ddbc56a80e944aca151a8ee466a1/public_suffix_list.dat) · [PSL licence](https://github.com/publicsuffix/list/blob/5fc8d12c1624ddbc56a80e944aca151a8ee466a1/LICENSE).
+- The adapter verifies the packaged hash before extraction and fails closed on missing, corrupt or unusable data. Snapshot age can affect classification. Updating the dependency or snapshot requires explicitly reviewing the new data and licence, updating the fingerprint and rerunning the offline fixtures. The package wheel carries a dependency reference and installs the snapshot through the upstream distribution.
+
+The exact direct-package upstream licence files matched the installed copies byte for byte. At verification time, PyPI's exact-version metadata returned no vulnerability entries and at least one non-yanked artifact for each of the eight new distributions. This check is limited to reported PyPI metadata for those releases. [PyPI idna metadata](https://pypi.org/pypi/idna/3.21/json) · [PyPI tldextract metadata](https://pypi.org/pypi/tldextract/5.4.0/json).

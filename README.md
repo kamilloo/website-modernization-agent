@@ -3,7 +3,7 @@ Website Modernization Intelligence Platform
 
 Evidence-based decision support for Polish SME website modernization. The system investigates; the consultant recommends; the owner decides.
 
-**Status** — M02 completed and merged on 2026-12-10. M03 (T01 Domain Validator) is next; live evaluation and V0.1 release remain pending. [M02 acceptance evidence](docs/evaluation/m02-acceptance.md).
+**Status** — M02 completed and merged on 2026-12-10. M03 (T01 Domain Validator) is implemented and pending independent review and human acceptance. Live evaluation and the V0.1 release remain pending. [M02 acceptance evidence](docs/evaluation/m02-acceptance.md).
 
 ## Documentation
 - [Project baseline](docs/baseline/project-baseline-v0.1.md)
@@ -35,7 +35,7 @@ Poland exclusively; English technical documentation, Polish customer-facing outp
 - [Package architecture](docs/architecture/package-architecture.md) · [S01 importer](docs/specifications/supply/S01-manual-importer.md) · [CLI](docs/specifications/cli-specification.md)
 - [Codex implementation task](docs/tasks/M02-codex-task.md)
 
-M02 provides shared data contracts and S01 local imports. Domain validation and normalization are planned for M03. The importer runs entirely offline.
+M02 provides shared data contracts and S01 local imports. The importer runs entirely offline.
 
 ### Run locally
 
@@ -71,7 +71,27 @@ uv run --locked mypy src
 uv run --locked pytest --cov=website_modernization --cov-report=term-missing
 ```
 
-The suite covers M02-T01 through M02-T23 with synthetic data. CI installs the lock, runs these checks and verifies a wheel installed into a separate environment.
+The tests and CI cover M02-T01 through M02-T23 and M03-T01 through M03-T19 with synthetic data. CI installs the lock, runs these checks and verifies a wheel installed into a separate environment.
 
-## Next milestone — M03
-[T01 milestone](docs/planning/milestones/M03-domain-validator.md) · [T01 detailed specification](docs/specifications/tools/T01-domain-validator.md) · [Codex implementation task](docs/tasks/M03-codex-task.md). Prepared, implementation pending. T01 offline only; DNS/TLS/registration later.
+## Domain validation — M03
+
+```bash
+uv run --locked wma domain https://WWW.example.com/oferta --output output/domain-result.json
+uv run --locked wma domain example.com
+uv run --locked python -m website_modernization domain example.com
+```
+
+The first example returns hostname `www.example.com`, registrable domain `example.com`, and origin `https://www.example.com`. Bare domains default to HTTPS unless they use explicit port 80. The validator uses IDNA and a locked snapshot of the ICANN Public Suffix List offline. Private PSL entries are excluded, so `tenant.blogspot.com` has registrable domain `blogspot.com`.
+
+Without `--output`, stdout contains the full ToolResult JSON, including the original accepted target and its path, query and fragment. With `--output`, the CLI writes private JSON atomically and prints status, validity and the output path. Use this option for targets that contain private URL components. Rejected targets with potentially sensitive content are replaced by `[redacted]`.
+
+| Exit code | Domain command outcome |
+| --- | --- |
+| 0 | Target passed syntax and policy checks |
+| 1 | Dependency, internal or output failure |
+| 2 | Invalid CLI arguments or invalid tool request |
+| 3 | Target rejected with a typed result |
+
+Validation runs without DNS, HTTP, TLS, registration or AI calls. A syntactically valid hostname can resolve to a nonpublic or changing address. Any future network tool must independently check the actual destination and each redirect.
+
+[T01 milestone](docs/planning/milestones/M03-domain-validator.md) · [T01 detailed specification](docs/specifications/tools/T01-domain-validator.md) · [Implementation and test traceability](docs/evaluation/m03-implementation.md).
