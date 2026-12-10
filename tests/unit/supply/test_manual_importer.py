@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from website_modernization.config import MAX_INPUT_BYTES
 from website_modernization.models.import_result import ImportResult, RejectionCode
 from website_modernization.supply.base import WebsiteSource
-from website_modernization.supply.manual_importer import ImportFailure, ManualImporter
+from website_modernization.supply.manual_importer import ImportFailure, ManualImporter, _Import
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -228,3 +228,27 @@ def test_flat_group_conflict(fetch):
     )
     assert result.counts.accepted_records == 1
     assert result.rejected_records[0].code == RejectionCode.CONFLICTING_GROUP
+
+
+@pytest.mark.parametrize(
+    ("payload", "suffix"),
+    [
+        ('{"seeds":[{"group_id":"G1","group_name":"A","website":"example.com"}]}', ".json"),
+        ('{"groups":[{"group_id":"G1","name":"A","websites":["example.com"]}]}', ".json"),
+        ("group_id,group_name,website\nG1,A,example.com\n", ".csv"),
+    ],
+)
+@pytest.mark.parametrize("processed_copies", [0, 2])
+def test_independent_record_count_detects_parser_loss_or_duplication(
+    fetch, monkeypatch, payload, suffix, processed_copies
+):
+    add_website = _Import.add_website
+
+    def process_incorrectly(self, *args, **kwargs):
+        for _ in range(processed_copies):
+            add_website(self, *args, **kwargs)
+
+    monkeypatch.setattr(_Import, "add_website", process_incorrectly)
+    with pytest.raises(ImportFailure, match="Input record count") as error:
+        fetch(payload, suffix)
+    assert error.value.code == "record_count_mismatch"

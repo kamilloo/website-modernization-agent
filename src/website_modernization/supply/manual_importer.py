@@ -28,6 +28,10 @@ SOURCE_ID = "S01"
 class ImportFailure(Exception):
     """Fatal local input failure with a message safe to display."""
 
+    def __init__(self, message: str, *, code: str = "import_failed") -> None:
+        super().__init__(message)
+        self.code = code
+
 
 def _read_text(path: Path) -> str:
     try:
@@ -183,7 +187,12 @@ class _Import:
     def result(self, input_format: ImportFormat) -> ImportResult:
         groups = list(self.groups.values())
         counts = ImportCounts.from_records(groups, len(self.rejections))
-        if not counts.input_records:
+        if self.record_count != counts.accepted_records + counts.rejected_records:
+            raise ImportFailure(
+                "Input record count does not match the accepted and rejected records.",
+                code="record_count_mismatch",
+            )
+        if not self.record_count:
             self.warnings["Input contains no website records."] = None
         return ImportResult(
             run_id=uuid4(),

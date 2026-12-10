@@ -120,6 +120,17 @@ def test_t22_fatal_input_preserves_previous_output(tmp_path):
     assert output.read_text(encoding="utf-8") == "synthetic previous result"
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="POSIX FIFO support required")
+def test_nonregular_input_is_rejected_without_opening_a_writer(tmp_path):
+    source = tmp_path / "synthetic.json"
+    output = tmp_path / "result.json"
+    os.mkfifo(source)
+    run = run_cli("import", "--input", source, "--output", output)
+    assert run.returncode == 1
+    assert "Input must be a regular file." in run.stderr
+    assert not output.exists()
+
+
 def test_t23_offline_guard(tmp_path):
     check = subprocess.run(
         [sys.executable, "-c", "import socket; socket.getaddrinfo('example.invalid', 80)"],
