@@ -31,3 +31,7 @@
 - PR #2 merged at 13fa5b3; accepted revision f0fce73, T01 version 0.1.1.
 - Offline IDNA/PSL domain validation, typed normalized result, evidence provenance, timeout and independent CLI accepted; 218 tests passed, 99% statement coverage in correction CI.
 - CR-M03-005 benchmark deferred M07; CR-M03-006 controlled PSL updates deferred M08. M03 complete; M04 next. No V0.1 release.
+
+## M04 preparation — 2026-12-10
+- Prepared T02 DNS inventory, typed query/result contracts, reusable safe network foundation, CLI and adversarial test catalogue, Codex task.
+- No M04 code, dependency selection or tests yet; preserve M03 deferrals and V0.1 scope.

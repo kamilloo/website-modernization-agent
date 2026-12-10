@@ -34,3 +34,6 @@ Before M02: recover package architecture, typed interfaces and proposed dependen
 | CR-M03-006 | M08 before V0.1 | Controlled PSL freshness/update procedure; pinned source/version/hash/licence and regression tests, no runtime downloads. |
 
 Cross-platform testing remains non-blocking before wider distribution; M04 safe actual-destination validation is mandatory before outbound target network operations. See [M03 acceptance](../evaluation/m03-acceptance.md).
+
+## M04 preparation
+[M04 milestone](milestones/M04-dns-network-foundation.md) · [Codex task](../tasks/M04-codex-task.md) prepared; implementation pending. M01–M03 complete. CR-M03-005 M07 and CR-M03-006 M08 remain open. No V0.1 release.

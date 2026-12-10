@@ -22,3 +22,6 @@ See [future tool orchestration](../architecture/future-tool-orchestration.md#2-e
 
 ## M03 detailed specification
 [T01 Domain Validator](tools/T01-domain-validator.md) defines offline parsing, IDNA/PSL policy, normalized identity, typed outcomes and security boundaries. T01 is not registration or certificate verification; actual address checks deferred M04.
+
+## M04 preparation
+[T02 DNS Checker](tools/T02-dns-checker.md) and [safe network foundation](network-security.md) specify recursive resolver-only inventory, bounded execution, address policy and pinned dial/peer-check primitives. Actual HTTP/TLS integration and redirect enforcement M05; registry integration M06. No target connections in M04.

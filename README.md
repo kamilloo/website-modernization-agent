@@ -96,3 +96,6 @@ The CLI uses policy and configuration version `1.0` with a ten-second validation
 
 [T01 milestone](docs/planning/milestones/M03-domain-validator.md) · [T01 detailed specification](docs/specifications/tools/T01-domain-validator.md) · [Implementation and test traceability](docs/evaluation/m03-implementation.md).
 Next: M04 — T02 DNS Checker and safe network foundation. T01 is not proof of destination safety. Deferred CR-M03-005 (M07) and CR-M03-006 (M08) are tracked in the milestone register.
+
+## Next milestone — M04
+[Milestone specification](docs/planning/milestones/M04-dns-network-foundation.md) · [T02 DNS](docs/specifications/tools/T02-dns-checker.md) · [Safe network foundation](docs/specifications/network-security.md) · [Codex task](docs/tasks/M04-codex-task.md). Prepared, implementation pending. No direct target connections; explicit recursive resolver and opt-in. Actual HTTP/TLS integration M05.

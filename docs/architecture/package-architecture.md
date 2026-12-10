@@ -69,3 +69,6 @@ strict = true
 ```
 
 Install tool dependencies only at their milestone. Do not install unresolved T06 engines or any AI SDK. Record actual versions, licence checks and lock provenance in dependency register; do not claim verification without evidence. Version metadata does not constitute a V0.1 release.
+
+## M04 proposed additions
+models/dns.py; network/{policy,budget,resolver,destination}.py; tools/dns_checker.py; tests/unit/network and tools, integration DNS CLI. CLI -> tool -> resolver/policy adapters -> typed models; models do not import concrete transport. Reusable resolution proof and pinned dial interfaces are independent of future HTTP/TLS clients. M04 implements no HTTP/TLS transport; M05 must integrate/test actual peer and redirect enforcement. Equivalent smaller layout allowed.
