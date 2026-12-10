@@ -27,3 +27,7 @@
 ## M03 preparation — 2026-12-10
 - Prepared offline T01 detailed specification, typed result extension, CLI contract, test catalogue and Codex task.
 - M02 accepted foundation unchanged; no M03 implementation or dependency selection yet.
+## M03 implementation accepted — 2026-12-10
+- PR #2 merged at 13fa5b3; accepted revision f0fce73, T01 version 0.1.1.
+- Offline IDNA/PSL domain validation, typed normalized result, evidence provenance, timeout and independent CLI accepted; 218 tests passed, 99% statement coverage in correction CI.
+- CR-M03-005 benchmark deferred M07; CR-M03-006 controlled PSL updates deferred M08. M03 complete; M04 next. No V0.1 release.

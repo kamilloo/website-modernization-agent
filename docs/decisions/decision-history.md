@@ -21,4 +21,5 @@ Original concept → feasibility review → decision-support vision → modular 
 User agreed to Milestone Specification and Implementation Preparation: recover relevant requirements per milestone, commit specification, Codex implements, independent review and human acceptance. M02 plan approved for specification commit and Codex task; no new Track A scope or permission to merge implementation.
 ## M02 human acceptance — 2026-12-10
 User explicitly accepted 95353ae749a0a60e52586958a4750285b965d5ab and authorized recording final review, marking PR #1 ready, merging and updating milestone documentation. Verified merge 06bff5002a575fcf45d9496a4fae71de2d566643. [Acceptance record](../evaluation/m02-acceptance.md). M02 engineering choices accepted for this milestone; D09 and project licence remain open. No V0.1 release or Track B authorization.
-
+## M03 human acceptance — 2026-12-10
+User explicitly accepted f0fce7329b648f0c949b3eb14843626792ffc624, authorized final review recording, ready transition, merge and documentation update, and required deferred findings preserved. Verified merge 13fa5b3f49f9e4fb530879793f06ff29e8b751ee. [Acceptance evidence](../evaluation/m03-acceptance.md). ADR-012 accepted for M03 implementation; CR-M03-005 deferred M07 and CR-M03-006 deferred M08. No later tool or release approval.

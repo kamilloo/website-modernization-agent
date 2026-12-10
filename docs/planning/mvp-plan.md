@@ -25,4 +25,5 @@ First implementation: package skeleton, shared Pydantic contracts, T01 offline f
 D03 preserves S01 + T01–T06, sequential execution, reports. Track A only; no Codex runtime, migration, production credentials or Track B dependency. D07 requires related documentation recovery before implementation. The 24–42h sum was already correct in the prior estimate, not a correction. No new effort commitment.
 ## M02 progress
 Package foundation, S01 and shared contracts accepted and merged; [M02 results](../evaluation/m02-acceptance.md). V0.1 Definition of Done remains open; dependency selection for later tools, network security, qualification and live evaluation not completed. Next M03.
-
+## M03 progress
+T01 offline Domain Validator accepted and merged; [results](../evaluation/m03-acceptance.md). M04 next. Deferred CR-M03-005 (batch adapter benchmark at M07) and CR-M03-006 (controlled PSL update procedure before V0.1/M08) remain open. No live network, report qualification or V0.1 release gate satisfied by T01 alone.

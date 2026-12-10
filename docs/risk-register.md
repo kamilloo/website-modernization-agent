@@ -21,3 +21,10 @@ Original pilot exposed preservation and domain lifecycle risks. No verified curr
 
 ## Pilot and scope updates
 Observed recovery gaps and GitHub permission failure are documented in [PoC-001 evaluation](case-studies/poc-001-evaluation.md). Explicitly track missing originals, screenshot reconstruction, failed permissions, rollback untested and legal review pending. Named publication authorized for this case only; future data disclosure requires review. Risk owners remain unassigned. Track B privileged operations deferred.
+## M03 deferred review findings
+| ID | Risk | Mitigation / gate |
+|---|---|---|
+| CR-M03-005 | Per-target PSL subprocess overhead at batch scale | Benchmark M07 and evaluate isolated reuse if justified; no empirical batch results yet. |
+| CR-M03-006 | Pinned April 2025 PSL may be stale | Controlled snapshot freshness/update procedure before V0.1/M08; retain pinned provenance and offline behavior. |
+
+Actual destination/redirect safety remains critical and mandatory at M04+. T01 validated identity alone does not establish a safe public IP. Cross-platform verification remains open, Linux tested.

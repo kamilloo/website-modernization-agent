@@ -1,6 +1,6 @@
 # M03 implementation verification
 
-Pending independent review and human acceptance.
+Accepted and merged 2026-12-10; [final independent review and human acceptance record](m03-acceptance.md).
 
 ## Requirements
 
@@ -70,7 +70,7 @@ PSL recognition describes syntax against an April 2025 dataset. It provides no l
 | CR-M03-005 | Deferred to M07 for subprocess overhead benchmarking. | |
 | CR-M03-006 | Deferred until before V0.1 for a controlled PSL update procedure. | |
 
-The T01 tool version is `0.1.1` for these result and execution changes. M03 remains pending acceptance.
+The T01 tool version is `0.1.1` for these result and execution changes. M03 subsequently accepted and merged; see acceptance record.
 
 ## Local quality gates (initial revision)
 

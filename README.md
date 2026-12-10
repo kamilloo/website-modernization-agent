@@ -3,7 +3,7 @@ Website Modernization Intelligence Platform
 
 Evidence-based decision support for Polish SME website modernization. The system investigates; the consultant recommends; the owner decides.
 
-**Status** — M02 completed and merged on 2026-12-10. M03 (T01 Domain Validator) is implemented and pending independent review and human acceptance. Live evaluation and the V0.1 release remain pending. [M02 acceptance evidence](docs/evaluation/m02-acceptance.md).
+**Status** — M01–M03 completed. M03 (T01 Domain Validator) accepted and merged on 2026-12-10; M04 (T02 DNS Checker and safe network foundation) is next. Live evaluation and V0.1 release remain pending. [M02 acceptance](docs/evaluation/m02-acceptance.md) · [M03 acceptance](docs/evaluation/m03-acceptance.md).
 
 ## Documentation
 - [Project baseline](docs/baseline/project-baseline-v0.1.md)
@@ -95,3 +95,4 @@ Without `--output`, stdout contains the full ToolResult JSON, including the orig
 The CLI uses policy and configuration version `1.0` with a ten-second validation budget. Validation runs without DNS, HTTP, TLS, registration or AI calls. A syntactically valid hostname can resolve to a nonpublic or changing address. Any future network tool must independently check the actual destination and each redirect.
 
 [T01 milestone](docs/planning/milestones/M03-domain-validator.md) · [T01 detailed specification](docs/specifications/tools/T01-domain-validator.md) · [Implementation and test traceability](docs/evaluation/m03-implementation.md).
+Next: M04 — T02 DNS Checker and safe network foundation. T01 is not proof of destination safety. Deferred CR-M03-005 (M07) and CR-M03-006 (M08) are tracked in the milestone register.

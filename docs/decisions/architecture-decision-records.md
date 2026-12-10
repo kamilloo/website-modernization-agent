@@ -15,7 +15,7 @@
 | ADR-009 | Accepted direction | Framework-independent business logic | Future SDK integration without rewriting tools |
 | ADR-010 | Accepted direction | Consultant recommends; owner decides | No automatic customer decisions or cutover |
 | ADR-011 | Accepted direction | Reuse existing aggregators | Build import/normalization, not national database |
-| ADR-012 | Proposed | tldextract + idna | Extraction is not validation; offline PSL snapshot |
+| ADR-012 | Accepted for M03 | tldextract + idna | Offline pinned ICANN PSL, strict validation, isolated extraction; see M03 acceptance |
 | ADR-013 | Proposed | dnspython | Preserve DNS failure distinctions |
 | ADR-014 | Proposed | Python HTTPX + safe transport | No Go runtime initially; SSRF validation mandatory |
 | ADR-015 | Proposed | ssl/socket + cryptography | Basic certificate assessment; SSLyze deferred |
@@ -52,3 +52,4 @@ Review triggers: first implementation, dependency/licence changes, security test
 | ADR-042–044 | Proposed | Independent releases, shared tools, privilege isolation | Implementation details pending |
 
 D03 preserves V0.1; D07 approves documentation recovery. ADR-025 refined by D06: named PoC-001 approved, other customer records remain protected; private archive location not verified. D09 open: visibility remains public. See [decision history](decision-history.md) for precise approvals.
+M03 acceptance: [review and deferred findings](../evaluation/m03-acceptance.md). No change to ADRs governing later network tools.

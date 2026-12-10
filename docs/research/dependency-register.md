@@ -5,7 +5,7 @@ M02 and M03 selections and checks appear below. Later milestone dependencies are
 | Dependency | Role | Status |
 |---|---|---|
 | pydantic | Typed models | Selected for M02 |
-| tldextract / idna | T01 | Selected for M03, pending acceptance |
+| tldextract / idna | T01 | Selected and accepted for M03 |
 | dnspython | T02 | Proposed adopt |
 | httpx | T03/T05 | Proposed adopt |
 | ssl/socket | T04 standard library | Proposed adopt |
@@ -81,3 +81,4 @@ Code licences were checked against installed wheel metadata and bundled licence 
 - The adapter verifies the packaged hash before extraction and fails closed on missing, corrupt or unusable data. Snapshot age can affect classification. Updating the dependency or snapshot requires explicitly reviewing the new data and licence, updating the fingerprint and rerunning the offline fixtures. The package wheel carries a dependency reference and installs the snapshot through the upstream distribution.
 
 The exact direct-package upstream licence files matched the installed copies byte for byte. At verification time, PyPI's exact-version metadata returned no vulnerability entries and at least one non-yanked artifact for each of the eight new distributions. This check is limited to reported PyPI metadata for those releases. [PyPI idna metadata](https://pypi.org/pypi/idna/3.21/json) · [PyPI tldextract metadata](https://pypi.org/pypi/tldextract/5.4.0/json).
+M03 accepted 2026-12-10; [review record](../evaluation/m03-acceptance.md). Dependency and PSL licence/advisory verification is implementer-reported, not independently repeated in review. CR-M03-006 controlled freshness/update procedure remains open for M08; no runtime PSL updates. CR-M03-005 adapter performance benchmark deferred to M07.

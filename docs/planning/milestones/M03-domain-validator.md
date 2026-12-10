@@ -1,5 +1,5 @@
 # M03 — T01 Domain Validator
-Status: specification prepared for implementation, 2026-12-10; implementation pending. Track A, V0.1. M02 accepted; M04 DNS and safe network foundation next. Poland exclusive business scope, not TLD restriction. English engineering docs/CLI.
+Status: COMPLETE — implemented, independently reviewed, human accepted and merged 2026-12-10. Track A, V0.1. M02 accepted; M04 DNS and safe network foundation next. Poland exclusive business scope, not TLD restriction. English engineering docs/CLI.
 
 ## Objectives and boundaries
 Implement the first independently executable technical tool using accepted M02 ToolRequest, ToolResult and Evidence. Offline syntactic validation and normalized host identity only. No DNS, WHOIS/RDAP, HTTP, TLS/certificate/expiration, registration existence, website accessibility, candidate qualification, batch orchestration, AI, migration or Track B. No guarantee that accepted hostname resolves to a public address: M04+ must validate actual destinations and redirects, including rebinding protection. No automatic rewriting of WebsiteSeed or removal of duplicates in M03.
@@ -39,12 +39,14 @@ Specification: [T01](../../specifications/tools/T01-domain-validator.md). [Codex
 | M03-T19 | Installed wheel offline execution and expected normalization |
 
 ## Acceptance checklist
-- [ ] Actual locked dependency selections and PSL source/version/hash/licences recorded.
-- [ ] All T01 rules implemented, typed contract and evidence validated.
-- [ ] Hostname and registrable domain distinct; raw input preserved in valid/non-sensitive cases.
-- [ ] Invalid and blocked outcomes do not authorize outbound operations; sensitive inputs redacted in tool result/logs.
-- [ ] Offline tests cover catalogue and M02 regressions; no network or cache fetch.
-- [ ] CLI JSON/exit behavior and wheel verification pass.
-- [ ] Ruff, strict mypy, pytest and GitHub Actions pass; actual test/coverage results reported.
-- [ ] Independent review and human approval before merge.
+- [x] Actual locked dependency selections and PSL source/version/hash/licences recorded.
+- [x] All T01 rules implemented, typed contract and evidence validated.
+- [x] Hostname and registrable domain distinct; raw input preserved in valid/non-sensitive cases.
+- [x] Invalid and blocked outcomes do not authorize outbound operations; sensitive inputs redacted in tool result/logs.
+- [x] Offline tests cover catalogue and M02 regressions; no network or cache fetch.
+- [x] CLI JSON/exit behavior and wheel verification pass.
+- [x] Ruff, strict mypy, pytest and GitHub Actions pass; actual test/coverage results reported.
+- [x] Independent review and human approval before merge.
 Estimated planning effort 2–5h including dependencies, edge cases, CLI/tests/review; unmeasured, overlaps earlier V0.1 estimate (earlier T01-only 1–2h). No release tag or M04 implementation.
+## Acceptance record
+[Final review and merge evidence](../../evaluation/m03-acceptance.md). 218 tests, 770/774 statements (99%) in correction CI. All eight gates accepted; no independent complete local rerun. CR-M03-005 deferred to M07 benchmark; CR-M03-006 deferred to M08 controlled snapshot update/freshness procedure. Both remain open in milestone register. M04 next; no network foundation implemented yet.
