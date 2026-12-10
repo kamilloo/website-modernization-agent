@@ -10,9 +10,16 @@ from website_modernization.tools import domain_validator
 from website_modernization.tools.domain_validator import PSL_SHA256, REDACTED, DomainValidator
 
 
-def run(target: str) -> ToolResult[ValidatedDomain]:
+def run(
+    target: str, *, timeout=10.0, policy_version="1.0", config_version="1.0"
+) -> ToolResult[ValidatedDomain]:
     return DomainValidator().execute(
-        ToolRequest(target=target, timeout=1.0, policy_version="test-policy", config_version="test")
+        ToolRequest(
+            target=target,
+            timeout=timeout,
+            policy_version=policy_version,
+            config_version=config_version,
+        )
     )
 
 
@@ -234,7 +241,10 @@ def test_m03_t13_icann_private_policy_and_snapshot_evidence():
     result = run("tenant.blogspot.com")
     assert result.data and result.data.registrable_domain == "blogspot.com"
     assert result.data.subdomain == "tenant"
-    assert result.evidence[0].details["psl_sha256"] == PSL_SHA256
+    details = result.evidence[0].details
+    assert details["configured_psl"]["sha256"] == PSL_SHA256
+    assert details["psl_lookup_status"] == "completed"
+    assert details["psl_integrity_verified"] is True and details["psl_used"] is True
 
 
 def test_m03_t14_status_and_evidence(monkeypatch):
@@ -255,8 +265,8 @@ def test_m03_t14_status_and_evidence(monkeypatch):
         item.observed_at >= result.started_at
         and item.evidence_type == EvidenceType.OBSERVED
         and item.verification_status == VerificationStatus.VERIFIED
-        and item.details["policy_version"] == "test-policy"
-        and item.details["config_version"] == "test"
+        and item.details["applied_policy_version"] == "1.0"
+        and item.details["applied_config_version"] == "1.0"
         for item in result.evidence
     )
     blocked = run("https://user:synthetic-secret@example.com")
@@ -266,7 +276,7 @@ def test_m03_t14_status_and_evidence(monkeypatch):
     }
     assert "synthetic-secret" not in blocked.model_dump_json()
 
-    def fail(_self, _raw):
+    def fail(_self, _raw, _psl):
         raise RuntimeError("synthetic-secret")
 
     monkeypatch.setattr(DomainValidator, "_validate", fail)
@@ -282,7 +292,7 @@ def test_m03_t15_json_round_trip_and_unknown(monkeypatch):
     assert typed.model_validate_json(result.model_dump_json()) == result
 
     def fail(*args, **kwargs):
-        raise domain_validator.subprocess.TimeoutExpired("synthetic-secret", 1)
+        raise domain_validator.subprocess.CalledProcessError(1, ["synthetic-secret"])
 
     monkeypatch.setattr(domain_validator.subprocess, "run", fail)
     failed = run("example.com/?token=synthetic-secret")
@@ -292,3 +302,96 @@ def test_m03_t15_json_round_trip_and_unknown(monkeypatch):
     assert failed.evidence[0].value is None
     assert "synthetic-secret" not in failed.model_dump_json()
     assert typed.model_validate_json(failed.model_dump_json()) == failed
+
+
+@pytest.mark.parametrize(("timeout", "expected"), [(2.0, 1.75), (20.0, 10.0)])
+def test_review_psl_subprocess_uses_remaining_timeout(monkeypatch, timeout, expected):
+    ticks = iter([5_000_000_000, 5_250_000_000, 5_350_000_000, 5_400_000_000])
+    monkeypatch.setattr(domain_validator, "monotonic_ns", lambda: next(ticks))
+
+    def extract(cmd, *, timeout, **kwargs):
+        assert timeout == expected
+        assert kwargs["input"] == "example.com"
+        return domain_validator.subprocess.CompletedProcess(cmd, 0, '["example.com","","com"]', "")
+
+    monkeypatch.setattr(domain_validator.subprocess, "run", extract)
+    result = run("example.com", timeout=timeout)
+    assert result.data and result.data.is_valid
+    assert result.duration_ms == 400
+
+
+def test_review_psl_discards_response_after_deadline(monkeypatch):
+    ticks = iter([5_000_000_000, 5_250_000_000, 5_550_000_000, 5_600_000_000])
+    monkeypatch.setattr(domain_validator, "monotonic_ns", lambda: next(ticks))
+    monkeypatch.setattr(
+        domain_validator.subprocess,
+        "run",
+        lambda cmd, **kwargs: domain_validator.subprocess.CompletedProcess(
+            cmd, 0, '["example.com","","com"]', ""
+        ),
+    )
+    result = run("example.com", timeout=0.5)
+    assert result.status == ToolStatus.TIMEOUT and result.data is None
+    assert result.evidence[0].details["psl_lookup_status"] == "incomplete"
+    assert result.evidence[0].details["psl_used"] is None
+
+
+@pytest.mark.parametrize("expired_before_launch", [False, True])
+def test_review_psl_timeout_has_distinct_status(monkeypatch, expired_before_launch):
+    elapsed_ns = 500_000_000 if expired_before_launch else 125_000_000
+    ticks = iter([1_000_000_000, 1_000_000_000 + elapsed_ns, 1_600_000_000])
+    monkeypatch.setattr(domain_validator, "monotonic_ns", lambda: next(ticks))
+    calls = []
+
+    def expire(cmd, *, timeout, **kwargs):
+        calls.append(timeout)
+        raise domain_validator.subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(domain_validator.subprocess, "run", expire)
+    result = run("example.com/synthetic-secret", timeout=0.5)
+    assert calls == ([] if expired_before_launch else [0.375])
+    assert result.status == ToolStatus.TIMEOUT and result.data is None
+    assert result.errors[0].code == "psl_timeout" and result.errors[0].retryable
+    evidence = result.evidence[0]
+    assert evidence.evidence_type == EvidenceType.UNKNOWN and evidence.value is None
+    assert evidence.details["psl_integrity_verified"] is None
+    assert evidence.details["psl_lookup_status"] == (
+        "not_attempted" if expired_before_launch else "incomplete"
+    )
+    assert evidence.details["psl_used"] is (False if expired_before_launch else None)
+    assert "synthetic-secret" not in result.model_dump_json()
+
+
+@pytest.mark.parametrize("kind", ["policy", "config"])
+def test_review_unsupported_versions_never_applied(monkeypatch, kind):
+    def should_not_run(*args, **kwargs):
+        pytest.fail("The PSL subprocess should not be called for unsupported versions")
+
+    monkeypatch.setattr(domain_validator.subprocess, "run", should_not_run)
+    result = run("example.com", **{f"{kind}_version": "synthetic-unsupported"})
+    assert result.status == ToolStatus.FAILED and result.data is None
+    assert result.errors[0].code == f"unsupported_{kind}_version"
+    assert not result.errors[0].retryable
+    assert "synthetic-unsupported" not in result.model_dump_json()
+    details = result.evidence[0].details
+    assert details["applied_policy_version"] is None and details["applied_config_version"] is None
+    assert details["psl_lookup_status"] == "not_attempted"
+    assert details["psl_integrity_verified"] is None and details["psl_used"] is False
+
+
+@pytest.mark.parametrize(
+    ("target", "status", "used"),
+    [
+        ("https://user:synthetic-secret@example.com", "not_attempted", False),
+        ("example..com", "not_attempted", False),
+        ("example.synthetic-tld", "completed", True),
+        ("com.pl", "completed", True),
+    ],
+)
+def test_review_rejection_reports_only_psl_checks_that_ran(target, status, used):
+    result = run(target)
+    assert result.data and not result.data.is_valid
+    for evidence in result.evidence:
+        assert evidence.details["psl_lookup_status"] == status
+        assert evidence.details["psl_integrity_verified"] is (True if used else None)
+        assert evidence.details["psl_used"] is used

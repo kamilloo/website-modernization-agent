@@ -88,10 +88,10 @@ Without `--output`, stdout contains the full ToolResult JSON, including the orig
 | Exit code | Domain command outcome |
 | --- | --- |
 | 0 | Target passed syntax and policy checks |
-| 1 | Dependency, internal or output failure |
+| 1 | Timeout, dependency, internal or output failure |
 | 2 | Invalid CLI arguments or invalid tool request |
 | 3 | Target rejected with a typed result |
 
-Validation runs without DNS, HTTP, TLS, registration or AI calls. A syntactically valid hostname can resolve to a nonpublic or changing address. Any future network tool must independently check the actual destination and each redirect.
+The CLI uses policy and configuration version `1.0` with a ten-second validation budget. Validation runs without DNS, HTTP, TLS, registration or AI calls. A syntactically valid hostname can resolve to a nonpublic or changing address. Any future network tool must independently check the actual destination and each redirect.
 
 [T01 milestone](docs/planning/milestones/M03-domain-validator.md) · [T01 detailed specification](docs/specifications/tools/T01-domain-validator.md) · [Implementation and test traceability](docs/evaluation/m03-implementation.md).

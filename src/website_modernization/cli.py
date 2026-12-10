@@ -13,7 +13,12 @@ from .models.tool import ToolRequest, ToolResult, ToolStatus
 from .supply.base import WebsiteSource
 from .supply.manual_importer import ImportFailure, ManualImporter
 from .tools.base import Tool
-from .tools.domain_validator import DomainValidator
+from .tools.domain_validator import (
+    CONFIG_VERSION,
+    MAX_PSL_TIMEOUT_SECONDS,
+    POLICY_VERSION,
+    DomainValidator,
+)
 
 
 class _ArgumentParser(argparse.ArgumentParser):
@@ -40,7 +45,10 @@ def _persist_json(document: str, output_path: Path) -> None:
 def _run_domain(target: str, output_path: Path | None) -> int:
     try:
         request = ToolRequest(
-            target=target, timeout=1.0, policy_version="1.0", config_version="1.0"
+            target=target,
+            timeout=MAX_PSL_TIMEOUT_SECONDS,
+            policy_version=POLICY_VERSION,
+            config_version=CONFIG_VERSION,
         )
     except ValidationError:
         print("Domain request requires a nonblank UTF-8 target.", file=sys.stderr)
@@ -63,6 +71,9 @@ def _run_domain(target: str, output_path: Path | None) -> int:
         return 1
     if result.status == ToolStatus.FAILED:
         print(f"Domain validation failed ({result.errors[0].code}).", file=sys.stderr)
+        return 1
+    if result.status == ToolStatus.TIMEOUT:
+        print(f"Domain validation timed out ({result.errors[0].code}).", file=sys.stderr)
         return 1
     if not valid:
         reason = result.data.reason_code if result.data else None

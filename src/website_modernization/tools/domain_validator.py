@@ -4,6 +4,7 @@ import sys
 from datetime import UTC, datetime
 from ipaddress import IPv6Address
 from time import monotonic_ns
+from typing import Literal
 from unicodedata import category
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
@@ -18,6 +19,9 @@ from ._offline_psl import PSL_COMMIT, PSL_SHA256, PSL_SOURCE, PSL_VERSION, TLDEX
 
 _PSL_RESULT = TypeAdapter(tuple[str, str, str])
 REDACTED = "[redacted]"
+POLICY_VERSION = "1.0"
+CONFIG_VERSION = "1.0"
+MAX_PSL_TIMEOUT_SECONDS = 10.0
 
 _MAX_INPUT_BYTES = 4096
 _EXPLICIT_SCHEME = re.compile(r"([a-z][a-z0-9+.-]*)://", re.ASCII | re.IGNORECASE)
@@ -45,6 +49,15 @@ class _Rejected(Exception):
 
 class _DependencyFailure(Exception):
     pass
+
+
+class _PslTimeout(Exception):
+    pass
+
+
+class _UnsupportedVersion(Exception):
+    def __init__(self, kind: Literal["policy", "config"]) -> None:
+        self.kind = kind
 
 
 def _safe_rejected_target(raw: str) -> str:
@@ -118,25 +131,45 @@ def _normalize_hostname(host: str) -> str:
         raise _Rejected(DomainReason.INVALID_IDNA, syntax_valid=False) from None
 
 
-def _extract_suffix(hostname: str) -> tuple[str, str, str]:
-    try:
-        process = subprocess.run(
-            [sys.executable, "-m", "website_modernization.tools._offline_psl"],
-            input=hostname,
-            capture_output=True,
-            encoding="utf-8",
-            timeout=10,
-            check=True,
-        )
-        if process.stderr:
-            raise _DependencyFailure
-        return _PSL_RESULT.validate_json(process.stdout)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        raise _DependencyFailure from None
+class _PslLookup:
+    def __init__(self, started_ns: int, timeout: float) -> None:
+        self.started_ns = started_ns
+        self.timeout = timeout
+        self.status: Literal["not_attempted", "incomplete", "completed"] = "not_attempted"
+
+    def extract(self, hostname: str) -> tuple[str, str, str]:
+        launch_ns = monotonic_ns()
+        remaining = self.timeout - (launch_ns - self.started_ns) / 1_000_000_000
+        budget = min(remaining, MAX_PSL_TIMEOUT_SECONDS)
+        if budget <= 0:
+            raise _PslTimeout
+        self.status = "incomplete"
+        try:
+            process = subprocess.run(
+                [sys.executable, "-m", "website_modernization.tools._offline_psl"],
+                input=hostname,
+                capture_output=True,
+                encoding="utf-8",
+                timeout=budget,
+                check=True,
+            )
+            if process.stderr:
+                raise _DependencyFailure
+            result = _PSL_RESULT.validate_json(process.stdout)
+        except subprocess.TimeoutExpired:
+            raise _PslTimeout from None
+        except (OSError, ValueError, subprocess.SubprocessError):
+            raise _DependencyFailure from None
+        # Process creation can outlast the wait timeout on some platforms.
+        if (monotonic_ns() - launch_ns) / 1_000_000_000 >= budget:
+            raise _PslTimeout
+        # A complete worker response is emitted only after the hash check and extraction.
+        self.status = "completed"
+        return result
 
 
 class DomainValidator:
-    def _validate(self, raw: str) -> ValidatedDomain:
+    def _validate(self, raw: str, psl: _PslLookup) -> ValidatedDomain:
         if len(raw.encode("utf-8")) > _MAX_INPUT_BYTES:
             raise _Rejected(DomainReason.INPUT_TOO_LONG)
         target = raw.strip(" ")
@@ -183,7 +216,7 @@ class DomainValidator:
             parts = urlsplit(f"{scheme}://{authority}{target[len(authority) :]}")
         except ValueError:
             raise _Rejected(DomainReason.UNSAFE_AUTHORITY) from None
-        registrable_domain, subdomain, suffix = _extract_suffix(hostname)
+        registrable_domain, subdomain, suffix = psl.extract(hostname)
         if not suffix:
             if "." not in hostname:
                 raise _Rejected(DomainReason.LOCAL_TARGET)
@@ -214,13 +247,20 @@ class DomainValidator:
     def execute(self, request: ToolRequest) -> ToolResult[ValidatedDomain]:
         started_at = datetime.now(UTC)
         started_ns = monotonic_ns()
+        psl = _PslLookup(started_ns, request.timeout)
+        versions_applied = False
         target = request.target
         errors: list[ToolError] = []
         warnings: list[str] = []
         facts: dict[str, JsonValue] = {}
         data: ValidatedDomain | None = None
         try:
-            data = self._validate(target)
+            if request.policy_version != POLICY_VERSION:
+                raise _UnsupportedVersion("policy")
+            if request.config_version != CONFIG_VERSION:
+                raise _UnsupportedVersion("config")
+            versions_applied = True
+            data = self._validate(target, psl)
         except _Rejected as rejected:
             target = _safe_rejected_target(target)
             data = ValidatedDomain(
@@ -240,6 +280,22 @@ class DomainValidator:
                         retryable=False,
                     )
                 )
+        except _PslTimeout:
+            status = ToolStatus.TIMEOUT
+            target = REDACTED
+            errors.append(
+                ToolError(code="psl_timeout", message="PSL extraction timed out.", retryable=True)
+            )
+        except _UnsupportedVersion as unsupported:
+            status = ToolStatus.FAILED
+            target = REDACTED
+            errors.append(
+                ToolError(
+                    code=f"unsupported_{unsupported.kind}_version",
+                    message="The requested policy or configuration version is unsupported.",
+                    retryable=False,
+                )
+            )
         except _DependencyFailure:
             status = ToolStatus.FAILED
             target = REDACTED
@@ -276,22 +332,27 @@ class DomainValidator:
                 )
 
         details: dict[str, JsonValue] = {
-            "policy_version": request.policy_version,
-            "config_version": request.config_version,
+            "applied_policy_version": POLICY_VERSION if versions_applied else None,
+            "applied_config_version": CONFIG_VERSION if versions_applied else None,
             "idna_version": idna.__version__,
             "tldextract_version": TLDEXTRACT_VERSION,
-            "psl_source": PSL_SOURCE,
-            "psl_version": PSL_VERSION,
-            "psl_commit": PSL_COMMIT,
-            "psl_sha256": PSL_SHA256,
-            "psl_section": "ICANN",
+            "configured_psl": {
+                "source": PSL_SOURCE,
+                "version": PSL_VERSION,
+                "commit": PSL_COMMIT,
+                "sha256": PSL_SHA256,
+                "section": "ICANN",
+            },
+            "psl_lookup_status": psl.status,
+            "psl_integrity_verified": True if psl.status == "completed" else None,
+            "psl_used": (None if psl.status == "incomplete" else psl.status == "completed"),
         }
-        if status == ToolStatus.FAILED:
+        if status in {ToolStatus.FAILED, ToolStatus.TIMEOUT}:
             facts["validation_passed"] = None
         observed_at = datetime.now(UTC)
         return ToolResult[ValidatedDomain](
             tool_name="T01",
-            tool_version="0.1.0",
+            tool_version="0.1.1",
             execution_id=uuid4(),
             target=target,
             status=status,

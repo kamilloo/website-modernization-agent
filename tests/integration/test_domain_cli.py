@@ -80,18 +80,28 @@ def test_m03_t16_argument_errors(tmp_path, args):
     assert "synthetic-secret" not in result.stderr and not output.exists()
 
 
-def test_m03_t16_failed_result(monkeypatch, tmp_path, capsys):
+@pytest.mark.parametrize(
+    ("failure", "status", "code"),
+    [
+        (subprocess.CalledProcessError(1, ["synthetic-secret"]), "failed", "dependency_failure"),
+        (subprocess.TimeoutExpired(["synthetic-secret"], 1), "timeout", "psl_timeout"),
+    ],
+)
+def test_m03_t16_failed_result(monkeypatch, tmp_path, capsys, failure, status, code):
     def fail(*args, **kwargs):
-        raise subprocess.CalledProcessError(1, ["synthetic-secret"])
+        raise failure
 
     monkeypatch.setattr(domain_validator.subprocess, "run", fail)
     output = tmp_path / "result.json"
     assert main(["domain", "example.com/synthetic-secret", "--output", str(output)]) == 1
     streams = capsys.readouterr()
-    assert "dependency_failure" in streams.err
+    assert code in streams.err
     assert "synthetic-secret" not in streams.out + streams.err
     result = ToolResult[ValidatedDomain].model_validate_json(output.read_bytes())
-    assert result.status == "failed" and result.data is None and result.target == "[redacted]"
+    assert result.status == status and result.data is None and result.target == "[redacted]"
+    assert result.evidence[0].details["psl_lookup_status"] == "incomplete"
+    assert result.evidence[0].details["psl_integrity_verified"] is None
+    assert result.evidence[0].details["psl_used"] is None
 
 
 @pytest.mark.parametrize("snapshot", ["None", "b'corrupt'"])
