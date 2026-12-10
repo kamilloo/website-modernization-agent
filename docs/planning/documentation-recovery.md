@@ -25,3 +25,5 @@ The user agreed to incorporate documentation preparation into each milestone rat
 ## M02 closure
 GAP-007–008 package/interfaces and M02 portion of GAP-010 CLI and GAP-027 dependency manifest prepared and implemented; see [M02 acceptance](../evaluation/m02-acceptance.md). Historical estimates (GAP-026), later CLI/report specs and other remaining gaps are not claimed closed. Next preparation: M03 T01.
 
+## M03 preparation
+GAP-009 T01 detail, GAP-010 domain CLI extension and T01 dependency selection criteria prepared in [M03 specification](milestones/M03-domain-validator.md). Actual dependency evaluation/licensing and implementation pending. Later tool detail remains at respective milestones.

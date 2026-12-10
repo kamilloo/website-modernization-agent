@@ -19,3 +19,6 @@ Future extensions T07 crawler, T08 content analyzer, T09 screenshots, T10 perfor
 
 ## Extended tool catalogue
 See [future tool orchestration](../architecture/future-tool-orchestration.md#2-extended-tools-and-reuse-candidates) for proposed T07–T17 inputs, responsibilities, outputs, implementation research candidates and priorities. These are not approved implementations.
+
+## M03 detailed specification
+[T01 Domain Validator](tools/T01-domain-validator.md) defines offline parsing, IDNA/PSL policy, normalized identity, typed outcomes and security boundaries. T01 is not registration or certificate verification; actual address checks deferred M04.

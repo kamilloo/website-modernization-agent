@@ -52,3 +52,6 @@ class WebsiteSource(Protocol):
 The local source protocol is intentionally minimal; general DiscoveryCriteria for remote suppliers deferred. ImportResult import/forward reference required in real code. Fatal local file errors may use a typed exception mapped by CLI. Independent future source adapters can evolve protocol through versioned decision.
 
 ValidatedDomain deferred M03; DNSRecord/DNSResult M04; HttpArtifact/CertificateResult M05; RegistrationResult/TechnologyResult M06; AuditReport/Qualification/CandidateReport/BatchReport M07. No financial or AI models required in M02.
+
+## M03 proposed typed extension
+[ValidatedDomain and T01 result/status mapping](tools/T01-domain-validator.md) defines normalized identity, offline validation and evidence. Shared M02 contracts remain unchanged; explicit redaction exception for sensitive rejected inputs, original private S01 record retained. M03 implementation pending.

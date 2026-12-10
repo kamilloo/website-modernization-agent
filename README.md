@@ -72,3 +72,6 @@ uv run --locked pytest --cov=website_modernization --cov-report=term-missing
 ```
 
 The suite covers M02-T01 through M02-T23 with synthetic data. CI installs the lock, runs these checks and verifies a wheel installed into a separate environment.
+
+## Next milestone — M03
+[T01 milestone](docs/planning/milestones/M03-domain-validator.md) · [T01 detailed specification](docs/specifications/tools/T01-domain-validator.md) · [Codex implementation task](docs/tasks/M03-codex-task.md). Prepared, implementation pending. T01 offline only; DNS/TLS/registration later.

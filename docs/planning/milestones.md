@@ -24,3 +24,6 @@ Before M02: recover package architecture, typed interfaces and proposed dependen
 
 ## M02 specification approved
 [Milestone specification and implementation preparation](milestones/M02-foundation.md) approved for implementation. [Codex task](../tasks/M02-codex-task.md). Preparation is part of each milestone, not a separate recovery phase. M02 completed 2026-12-10 after human acceptance and verified merge of PR #1. See [acceptance evidence](../evaluation/m02-acceptance.md). M03 remains separate and next.
+
+## M03 preparation
+[M03 milestone specification](milestones/M03-domain-validator.md) and [Codex task](../tasks/M03-codex-task.md) prepared. M02 complete; M03 implementation pending. No new milestone completion or release.

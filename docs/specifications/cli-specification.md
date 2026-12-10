@@ -17,3 +17,6 @@ Also support python -m website_modernization via __main__. Input/output required
 | 3 | Partial import with rejected records; valid output persisted |
 
 Synthetic committed fixture: 2 groups, 4 input/accepted, 3 distinct raw, 1 duplicate, 0 rejected, success. CLI errors must not expose secrets/raw personal data. Output ignored by Git.
+
+## M03 extension — T01
+`uv run wma domain TARGET [--output PATH]` and `python -m website_modernization domain TARGET`. Default stdout: UTF-8 ToolResult JSON only (explicit operator request, may contain accepted private URL; do not log automatically). With --output write atomically, stdout concise status/validity and output path only, no raw target. stderr safe diagnostic on errors. No output file on invalid CLI request; typed invalid/blocked/failed results persisted when possible. Exit 0 valid, 3 rejected (invalid or blocked, result available), 1 internal/dependency/persistence failure, 2 malformed CLI/request. No T02–T06 commands yet. Existing import semantics unchanged. Optional `--` before target for argparse. No network.

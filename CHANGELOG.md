@@ -24,3 +24,6 @@
 - Installable Python foundation, typed contracts, S01 manual importer, CLI and CI operational; 96 tests passed, 100% statement coverage in correction CI.
 - M02 complete; M03 next. No V0.1 release or production changes.
 
+## M03 preparation — 2026-12-10
+- Prepared offline T01 detailed specification, typed result extension, CLI contract, test catalogue and Codex task.
+- M02 accepted foundation unchanged; no M03 implementation or dependency selection yet.
