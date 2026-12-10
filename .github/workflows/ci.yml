@@ -32,6 +32,9 @@ jobs:
           uv run --locked wma --help
           uv run --locked wma --version
           uv run --locked wma import --input input/website_groups.example.json --output output/import-result.json
+          uv run --locked wma domain https://WWW.example.com/oferta --output output/domain-result.json
+          uv run --locked wma domain example.com
+          uv run --locked python -m website_modernization domain example.com
       - name: Build and install wheel
         run: |
           uv build --wheel --out-dir output/dist
@@ -48,3 +51,9 @@ jobs:
           wheel-env/bin/python -m website_modernization --help
           wheel-env/bin/wma import --input ../input/website_groups.example.json --output wheel-result.json
           python3 -c 'import json; from pathlib import Path; assert json.loads(Path("wheel-result.json").read_text())["counts"] == {"group_count": 2, "input_records": 4, "accepted_records": 4, "rejected_records": 0, "distinct_raw_targets": 3, "duplicate_occurrences": 1}'
+          # M03-T19 exercises the installed wheel's first extraction without a cache.
+          cache_dir=$(mktemp -d)
+          trap 'rmdir "$cache_dir"' EXIT
+          XDG_CACHE_HOME="$cache_dir" TLDEXTRACT_CACHE="$cache_dir/psl" wheel-env/bin/wma domain https://WWW.example.com/oferta --output wheel-domain.json
+          test ! -e "$cache_dir/psl"
+          python3 -c 'import json; from pathlib import Path; result = json.loads(Path("wheel-domain.json").read_text()); assert result["status"] == "success"; data = result["data"]; assert data["is_valid"] is True; assert (data["hostname"], data["registrable_domain"], data["normalized_url"]) == ("www.example.com", "example.com", "https://www.example.com/oferta")'

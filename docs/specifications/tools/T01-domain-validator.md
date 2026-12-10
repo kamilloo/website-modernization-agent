@@ -28,17 +28,29 @@ ToolResult[ValidatedDomain] uses existing envelope. tool_name T01, tool_version 
 | is_idn | bool or null (Unicode input or A-label hostname) |
 | reason_code | stable enum or null (null for valid) |
 
+The model requires the complete normalized identity on valid results and rejects a reason on valid data. It checks canonical hostname, registrable domain, suffix, subdomain, scheme, default port, origin and URL for consistency. Rejected results require a reason and have no normalized fields. These invariants apply to construction and JSON deserialization.
+
 Validation outcome mapping:
 | Outcome | ToolStatus | data.is_valid | reason/error |
 |---|---|---|---|
 | accepted | success | true | no errors |
 | syntactically invalid or unsupported PSL suffix | success | false | reason_code, not execution failure |
 | prohibited target by policy | blocked | false | reason_code and nonretryable structured ToolError |
-| unexpected dependency/internal failure | failed | no data | safe structured ToolError, no raw traceback |
+| unexpected dependency/internal failure | failed | no data | safe structured ToolError |
+| unsupported policy or configuration version | failed | no data | nonretryable `unsupported_policy_version` or `unsupported_config_version` |
+| PSL time budget exhausted | timeout | no data | retryable `psl_timeout` |
 
 Stable codes at minimum invalid_url, invalid_hostname, invalid_idna, unknown_suffix, public_suffix_only, input_too_long, invalid_port, ip_literal, unsafe_scheme, credentials, unsafe_port, local_target, unsafe_authority, dependency_failure, internal_error; document mapping and deterministic precedence, allow finer codes if tested. Invalid/blocked results expose no usable normalized URL/origin/host for downstream network actions. Evidence uses observed facts for deterministic checks, e.g. domain.syntax_valid when actually evaluated, domain.policy_allowed, domain.hostname, domain.registrable_domain, domain.public_suffix; include policy/config and PSL provenance in details. Do not assert syntax invalid merely because policy blocks it; unknown checks null or omit. domain.validation_passed is overall outcome. Use valid UUIDs, UTC timestamps, monotonic duration, safe subjects; preserve M02 UNKNOWN-null and finite JSON rules. "verified" only denotes deterministic check against pinned rules, not DNS/registration/trust. No network-ready claim.
 
 Synthetic success example: input https://WWW.example.com/oferta?lang=pl#top -> normalized_url https://www.example.com/oferta?lang=pl, normalized_origin https://www.example.com, hostname www.example.com, registrable_domain example.com, suffix com, subdomain www, scheme https, scheme_inferred false, path /oferta, query lang=pl, fragment top, port null, is_idn false. Another: sklep.example.com.pl -> hostname sklep.example.com.pl, registrable_domain example.com.pl, suffix com.pl, subdomain sklep (verify pinned PSL). Polish IDN fixtures e.g. żółć.pl (derive A-label using independently checked IDNA); no live observation.
+
+## Version and execution provenance
+
+T01 supports policy and configuration version `1.0`. It rejects unsupported versions before parsing the target and reports neither version as applied. Evidence records applied versions when validation runs. Caller-provided unsupported values stay out of diagnostics.
+
+The PSL subprocess receives the remaining request timeout in seconds, measured from execution start using the monotonic clock and capped at ten seconds. An exhausted budget prevents launching the worker. If process startup extends beyond the budget, any late response is discarded. A worker timeout produces `ToolStatus.TIMEOUT` and no domain data. CLI exit code 1 covers timeouts.
+
+Evidence identifies the `configured_psl` independently of the lookup outcome. `psl_lookup_status` is `not_attempted`, `incomplete` or `completed`. A completed worker response confirms the snapshot hash and successful use of its ICANN rules, including a lookup that returns an unknown or suffix-only rejection. Early rejections leave integrity unknown and use false. A failed or timed-out worker leaves integrity and use unknown.
 
 ## Consumer contract
 DomainValidator.execute(request: ToolRequest) -> ToolResult[ValidatedDomain], compatible with Tool protocol. M07 orchestration may enrich copy of WebsiteSeed after accepted result and dedupe by hostname (not registrable domain); retain provenance and memberships. M03 does not implement that loop. T02 may use host/domain, T03 origin/host, T04 host, T05 registrable domain; none may treat T01 as proof of public IP, registration, availability, certificate trust or expiry. M04 actual-destination security required independently on every network call and redirect.

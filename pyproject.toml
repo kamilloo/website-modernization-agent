@@ -3,7 +3,11 @@ name = "website-modernization-agent"
 version = "0.1.0"
 description = "Evidence-based website modernization decision support"
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2,<3"]
+dependencies = [
+    "idna==3.21",
+    "pydantic>=2,<3",
+    "tldextract==5.4.0",
+]
 
 [project.scripts]
 wma = "website_modernization.cli:main"
