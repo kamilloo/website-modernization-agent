@@ -16,3 +16,6 @@ Previously confirmed: Poland exclusive market; evidence-based decision support; 
 
 ## Historical progression
 Original concept → feasibility review → decision-support vision → modular toolkit → grouped sequential discovery → reuse of aggregators and technical libraries → future selective orchestration → pilot evidence → split into Track A and deferred Track B. Preserve superseded proposals in historical records, not active requirements.
+
+## Milestone preparation refinement
+User agreed to Milestone Specification and Implementation Preparation: recover relevant requirements per milestone, commit specification, Codex implements, independent review and human acceptance. M02 plan approved for specification commit and Codex task; no new Track A scope or permission to merge implementation.

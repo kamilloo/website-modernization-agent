@@ -18,3 +18,35 @@ Synthetic example:
 {"evidence_id":"ev-001","subject":"https://example.com","attribute":"http.status_code","value":200,"evidence_type":"observed","source":"http_checker","observed_at":"2026-12-07T17:00:00Z","verification_status":"unverified"}
 ```
 This is not a live observation. A successful tool can report an expired certificate or HTTP 503; separate tool status from target condition. Deterministic qualification must cite actual evidence IDs and versioned rules.
+
+## M02 implementation contracts (approved scope, proposed field-level engineering defaults)
+Use Pydantic 2, explicit enums with lowercase serialized values consistent with existing envelope. Strict required string validation (nonblank; preserve original_url exactly), optional unknowns null, UUIDs, aware UTC timestamps normalized, nonnegative durations, JSON-compatible values. Reject naive timestamps; validate on construction and JSON round-trip. No untyped dictionaries as substitute for tool-specific models.
+
+| Model | Fields / semantics |
+|---|---|
+| WebsiteSeed | seed_id UUID, original_url str, hostname/registrable_domain nullable str (always null for S01), optional business_name/category (business_category), pkd_code, country, region, city, source_license, source_record_id; source_id str, collected_at aware datetime. Source location reference for each record. |
+| WebsiteGroup | group_id str, name str, websites list[WebsiteSeed]; containment preserves membership; duplicates remain separate seed occurrences. |
+| Evidence | evidence_id UUID, subject, attribute, value JsonValue, evidence_type enum observed/reported/inferred/assumed/unknown, source, observed_at aware datetime, verification_status enum unverified/verified/conflicting, supporting_evidence_ids list[UUID], details dict[str,JsonValue]. Unknown value null, never false/zero by default. |
+| ToolError | code str, message str, retryable bool |
+| ToolRequest | target str, timeout positive seconds, policy_version/config_version str; no network execution |
+| ToolResult[DataT] | schema_version '1.0', tool_name, tool_version, execution_id UUID, target, status enum success/partial/failed/timeout/blocked/skipped, started_at aware datetime, duration_ms nonnegative int, data DataT or null, evidence list, warnings list[str], errors list[ToolError]. Status describes execution, not website condition. |
+| ImportResult / RejectedRecord | see [S01 specification](supply/S01-manual-importer.md); rejected record includes source location, stable code, safe message. |
+
+Protocols (implementation may use type aliases and variance as needed):
+
+```python
+from typing import Protocol, TypeVar
+from pathlib import Path
+
+RequestT = TypeVar("RequestT", contravariant=True)
+ResultT = TypeVar("ResultT", covariant=True)
+
+class Tool(Protocol[RequestT, ResultT]):
+    def execute(self, request: RequestT) -> ResultT: ...
+
+class WebsiteSource(Protocol):
+    def fetch(self, path: Path) -> ImportResult: ...
+```
+The local source protocol is intentionally minimal; general DiscoveryCriteria for remote suppliers deferred. ImportResult import/forward reference required in real code. Fatal local file errors may use a typed exception mapped by CLI. Independent future source adapters can evolve protocol through versioned decision.
+
+ValidatedDomain deferred M03; DNSRecord/DNSResult M04; HttpArtifact/CertificateResult M05; RegistrationResult/TechnologyResult M06; AuditReport/Qualification/CandidateReport/BatchReport M07. No financial or AI models required in M02.

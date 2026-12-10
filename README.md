@@ -29,3 +29,10 @@ This is a documentation-only baseline. Example data are synthetic. Do not commit
 - [Documentation recovery backlog](docs/planning/documentation-recovery.md)
 
 Poland exclusively; English technical documentation, Polish customer-facing outputs. Track A first; Track B separate future repository. V0.1 unchanged. D09 remains open; repository currently public.
+
+## Current milestone — M02
+- [M02 specification](docs/planning/milestones/M02-foundation.md)
+- [Package architecture](docs/architecture/package-architecture.md) · [S01 importer](docs/specifications/supply/S01-manual-importer.md) · [CLI](docs/specifications/cli-specification.md)
+- [Codex implementation task](docs/tasks/M02-codex-task.md)
+
+Specification approved; implementation pending. No T01 or network/AI runtime in M02.

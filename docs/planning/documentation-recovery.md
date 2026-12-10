@@ -19,3 +19,6 @@ D07 accepted: recover project knowledge before related implementation milestones
 | GAP-026–027 | Historical effort estimates and proposed dependency manifest | M02 planning |
 
 Audit inconsistencies: INC-001/009 independent capability/orchestration/business maturity; INC-002 S01 only required at V0.1 (D03 resolves); INC-003 successor priorities need definition; INC-004 T06 unselected; INC-005/006 price and evidence repositories; INC-007 D06 named case authorized, future financial disclosure case-specific; INC-008 private archive not verified; INC-010 risk ownership unassigned; INC-011 remove misleading corrected-sum wording; INC-012 D09 remains open. Do not silently convert prior suggestions into decisions. Detailed recovery is still pending except documents explicitly added/updated.
+
+## Milestone specification and implementation preparation — accepted approach
+The user agreed to incorporate documentation preparation into each milestone rather than complete all historical recovery first. [M02 specification](milestones/M02-foundation.md) addresses immediate package/contracts/importer/CLI/manifest preparation; remaining gaps follow relevant milestones. Historical backlog retained for traceability. No claim that all gaps are closed.

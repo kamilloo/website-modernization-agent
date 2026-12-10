@@ -15,3 +15,7 @@
 - Refined architecture to Track A first and separate deferred Track B; proposed versioned project brief.
 - Published approved PoC-001 and evaluation; added reference case and documentation recovery backlog.
 - Preserved V0.1 scope; no implementation or repository visibility change.
+
+## M02 specification — 2026-12-10
+- Approved milestone preparation approach and M02 foundation scope; added implementation specifications, tests and Codex task.
+- No application code, dependency lock, CI result or release added yet.
