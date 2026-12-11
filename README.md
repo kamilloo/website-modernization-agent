@@ -3,7 +3,7 @@ Website Modernization Intelligence Platform
 
 Evidence-based decision support for Polish SME website modernization. The system investigates; the consultant recommends; the owner decides.
 
-**Status** — M01–M03 completed. M03 (T01 Domain Validator) accepted and merged on 2026-12-10; M04 (T02 DNS Checker and safe network foundation) is next. Live evaluation and V0.1 release remain pending. [M02 acceptance](docs/evaluation/m02-acceptance.md) · [M03 acceptance](docs/evaluation/m03-acceptance.md).
+**Status** — M01–M03 completed. M03 (T01 Domain Validator) accepted and merged on 2026-12-10; M04 (T02 DNS Checker and safe network foundation) awaits independent review and human acceptance. Live evaluation and V0.1 release remain pending. [M02 acceptance](docs/evaluation/m02-acceptance.md) · [M03 acceptance](docs/evaluation/m03-acceptance.md).
 
 ## Documentation
 - [Project baseline](docs/baseline/project-baseline-v0.1.md)
@@ -71,7 +71,7 @@ uv run --locked mypy src
 uv run --locked pytest --cov=website_modernization --cov-report=term-missing
 ```
 
-The tests and CI cover M02-T01 through M02-T23 and M03-T01 through M03-T19 with synthetic data. CI installs the lock, runs these checks and verifies a wheel installed into a separate environment.
+The tests and CI cover M02-T01 through M02-T23 and M03-T01 through M03-T19 and M04-T01 through M04-T25 with synthetic data. CI installs the lock, runs these checks and verifies a wheel installed into a separate environment.
 
 ## Domain validation — M03
 
@@ -95,10 +95,29 @@ Without `--output`, stdout contains the full ToolResult JSON, including the orig
 The CLI uses policy and configuration version `1.0` with a ten-second validation budget. Validation runs without DNS, HTTP, TLS, registration or AI calls. A syntactically valid hostname can resolve to a nonpublic or changing address. Any future network tool must independently check the actual destination and each redirect.
 
 [T01 milestone](docs/planning/milestones/M03-domain-validator.md) · [T01 detailed specification](docs/specifications/tools/T01-domain-validator.md) · [Implementation and test traceability](docs/evaluation/m03-implementation.md).
-Next: M04 — T02 DNS Checker and safe network foundation. T01 is not proof of destination safety. Deferred CR-M03-005 (M07) and CR-M03-006 (M08) are tracked in the milestone register.
+Deferred CR-M03-005 (M07) and CR-M03-006 (M08) are tracked in the milestone register.
 
-## Next milestone — M04
-[Milestone specification](docs/planning/milestones/M04-dns-network-foundation.md) · [T02 DNS](docs/specifications/tools/T02-dns-checker.md) · [Safe network foundation](docs/specifications/network-security.md) · [Codex task](docs/tasks/M04-codex-task.md). Prepared, implementation pending. No direct target connections; explicit recursive resolver and opt-in. Actual HTTP/TLS integration M05.
+## DNS inventory — M04
+
+```bash
+uv run --locked wma dns --help
+uv run --locked wma dns example.com --resolver "$APPROVED_RESOLVER_IP" --allow-network --output output/dns-result.json
+```
+
+Set `APPROVED_RESOLVER_IP` to the canonical numeric address of a globally routable recursive resolver you operate or explicitly approve. The second command sends DNS queries to that resolver on port 53. `python -m website_modernization dns` supports the same arguments. T02 runs T01 offline first and uses the resulting canonical hostname to build a fixed query plan. T02 contacts the configured resolver only. Each query has up to five seconds, including any TCP fallback, within the default 60-second total budget. Set `--timeout` to a positive number of seconds up to 120.
+
+With `--output`, the CLI writes private JSON atomically and prints status, counts and the output path. Without it, stdout is the full private ToolResult JSON, including retained DNS records. Keep either artifact private. An applicable negative SOA is required to complete an empty NOERROR reply as NODATA. Referrals and inconclusive empty replies leave the inventory incomplete. Explicit NXDOMAIN records a negative observation from the configured resolver.
+
+| Exit code | DNS command outcome |
+| --- | --- |
+| 0 | All planned observations completed |
+| 1 | Execution failed, timed out or the artifact could not be written |
+| 2 | Invalid CLI arguments or tool request |
+| 3 | Partial inventory or execution blocked by policy |
+
+DNS records are observations. Future HTTP/TLS tools require fresh destination authorization. M05 must integrate and verify the actual transport, Host/SNI, certificate trust and every redirect.
+
+[Milestone specification](docs/planning/milestones/M04-dns-network-foundation.md) · [T02 DNS](docs/specifications/tools/T02-dns-checker.md) · [Safe network foundation](docs/specifications/network-security.md) · [Implementation and test traceability](docs/evaluation/m04-implementation.md).
 
 ## Commercial planning — WMS
 [Website Modernization Service campaign](docs/commercial/README.md): planned Polish customer-facing landing page at wms.kamilpietka.dev, independent of technical milestones. Named marketing case study requires customer permission; implementation repository decision deferred.
