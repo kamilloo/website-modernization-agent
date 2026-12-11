@@ -1,6 +1,6 @@
 # M04 implementation evaluation
 
-Implementation candidate on `feature/m04-dns-network-foundation`, based on verified `main` at `3b16faa39b0a2b985079d0800180dcb656da8ca1`. The requested specification commit `35e5abe9646d29a6980bd8797d3f4bfc11105cf7` is an ancestor. Independent review and human acceptance are pending.
+Implementation candidate on `feature/m04-dns-network-foundation`, based on verified `main` at `3b16faa39b0a2b985079d0800180dcb656da8ca1`. The requested specification commit `35e5abe9646d29a6980bd8797d3f4bfc11105cf7` is an ancestor. Accepted and merged 2026-12-11; [final review and acceptance](m04-acceptance.md).
 
 ## Implementation and changed files
 
@@ -101,3 +101,5 @@ The fixtures make no live DNS queries, direct target connections, HTTP/TLS/regis
 | CR-M04-007 | Plain DNS remains unauthenticated and unencrypted, without DNSSEC validation. |
 | CR-M04-008 | Controlled review and updating of the IP policy is deferred to release preparation. |
 | CR-M04-009 | Real HTTP/TLS transport integration, Host/SNI, certificate trust and redirect enforcement remain mandatory M05 work. |
+## Final acceptance
+[Final review, exact accepted revision, verified merge and remaining gates](m04-acceptance.md). 382 tests passed in correction CI, 1586/1626 statements; no independent live test. M05 mandatory actual transport integration remains open.

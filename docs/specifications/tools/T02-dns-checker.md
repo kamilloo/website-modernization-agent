@@ -1,5 +1,5 @@
 # T02 — DNS Checker
-Prepared M04 specification; FR-007, T02 portion of FR-003/016. Use dnspython behind a replaceable resolver adapter, exact dependency selected after review. Read-only recursive DNS observations, not authoritative zone export, DNSSEC validation, email service verification, registration or availability test. No HTTP, TLS, WHOIS/RDAP, direct target connections, zone transfers or subdomain enumeration.
+Accepted M04 specification; T02 version 0.1.0; FR-007, T02 portion of FR-003/016. Use dnspython behind a replaceable resolver adapter, selected dnspython 2.9.2. Read-only recursive DNS observations, not authoritative zone export, DNSSEC validation, email service verification, registration or availability test. No HTTP, TLS, WHOIS/RDAP, direct target connections, zone transfers or subdomain enumeration.
 
 ## Request and query plan
 DNSChecker implements Tool[DNSRequest, ToolResult[DNSResult]], DNSRequest extends ToolRequest with typed trusted resolver configuration (numeric IP, fixed port 53, explicit allow_network boolean default false); alternatively constructor-injected trusted configuration with same semantics. Versioned actual policy/config IDs, reject unsupported versions before I/O, never claim caller-supplied version applied. CLI raw target; execute T01 preflight with remaining overall budget and supported T01 versions; do not trust a serialized ValidatedDomain as proof. Reject invalid or blocked target with T02 blocked outcome, no network; upstream T01 failure/timeout maps to corresponding T02 failure/timeout. Record T01 execution ID, normalized hostname/domain and supporting evidence IDs where included; do not emit raw path/query/fragment/userinfo. ToolResult.target canonical hostname on successful preflight, otherwise fixed redacted placeholder. Configuration validation/opt-in before I/O. See [network security](../network-security.md).
@@ -39,3 +39,5 @@ Use M02 Evidence UUIDs, aware UTC and actual applied versions. Per-query evidenc
 
 ## CLI
 See [CLI specification](../cli-specification.md). Synthetic example: www.example.com -> apex/www A/AAAA/CNAME plus domain six queries; 12 planned. An A answer 192.0.2.10 is synthetic documentation data, retained as observed but prohibited for actual connections; no live query. Full output private.
+## Acceptance
+[Final M04 review](../../evaluation/m04-acceptance.md). Plain DNS remains unauthenticated/unencrypted; controlled IP policy maintenance M08, actual target transport integration mandatory M05. No live target assessment implied.

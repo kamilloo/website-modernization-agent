@@ -28,3 +28,16 @@ Observed recovery gaps and GitHub permission failure are documented in [PoC-001 
 | CR-M03-006 | Pinned April 2025 PSL may be stale | Controlled snapshot freshness/update procedure before V0.1/M08; retain pinned provenance and offline behavior. |
 
 Actual destination/redirect safety remains critical and mandatory at M04+. T01 validated identity alone does not establish a safe public IP. Cross-platform verification remains open, Linux tested.
+## Outstanding review findings
+| ID | Status / gate | Work |
+|---|---|---|
+| CR-M03-005 | Open M07 | PSL subprocess benchmark. |
+| CR-M03-006 | Open M08 | Controlled PSL freshness/update procedure, pinned provenance and regression tests; no runtime downloads. |
+| CR-M04-007 | Documented limitation | Plain DNS lacks cryptographic authentication/encryption and DNSSEC validation. |
+| CR-M04-008 | Open M08 | Controlled special-purpose IP policy maintenance and regression verification before V0.1. |
+| CR-M04-009 | Mandatory M05 | Actual HTTP/TLS transport integration and verification. |
+
+Cross-platform testing remains non-blocking before wider distribution (Linux tested).
+
+## Mandatory M05 security integration — CR-M04-009 (open)
+Before arbitrary target connections, actual HTTP/TLS transport must enforce fresh trusted resolution for each connection and redirect (including same host), numeric-only pinning without implicit hostname re-resolution, proof expiry/single use, fail-closed private/non-global/mixed/incomplete answers, actual peer IP/port checks before application data, original Host/SNI, certificate hostname/trust verification, no proxy/environment/OS fallback, bounded HTTP/S ports 80/443, deadlines, max 5 redirects and 2 MiB decoded body, sanitized artifacts and adversarial offline tests. Isolated unverified certificate diagnostics must not send application data or weaken normal trust. M04 synthetic peer tests are not integrated SSRF protection. M06 registry transport policy remains separate.

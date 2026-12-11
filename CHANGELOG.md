@@ -35,3 +35,7 @@
 ## M04 preparation — 2026-12-10
 - Prepared T02 DNS inventory, typed query/result contracts, reusable safe network foundation, CLI and adversarial test catalogue, Codex task.
 - No M04 code, dependency selection or tests yet; preserve M03 deferrals and V0.1 scope.
+## M04 implementation accepted — 2026-12-11
+- PR #3 merged at b834e6c, accepted revision 719ad89; T02 DNS inventory and reusable network primitives accepted.
+- 382 tests passed, 98% statement coverage in correction CI. CR-M04-001–006 closed; plain DNS limitation retained, controlled IP policy review M08, actual transport security integration mandatory M05.
+- M04 complete; M05 next. Preserve M03 deferrals. No V0.1 release or target transport implementation.

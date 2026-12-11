@@ -1,4 +1,4 @@
-# M04 — Safe network foundation (prepared engineering specification)
+# M04 — Safe network foundation (accepted foundation; transport integration pending)
 Applies NFR-002/003/004/005/006/008/010/011. Security is independent of T01 syntax, DNS inventory or a caller-supplied ValidatedDomain. Treat all targets, DNS answers, records, environment settings and redirects as untrusted. Fail closed. Read-only DNS via one explicitly configured recursive resolver; no direct connection to target infrastructure in M04.
 
 ## Two distinct network boundaries
@@ -20,3 +20,7 @@ Use monotonic deadline from ToolRequest timeout; T01 preflight consumes same ove
 Inject resolver, clock, dialer and peer interfaces; fixtures use DNS messages/records and synthetic IPs (documentation ranges denied by classifier; choose public test addresses as literal data only, no connections). Guard sockets in all normal tests and subprocesses, no external traffic in CI including wheel smoke. Test exact adapter behavior via mocked dnspython query calls (numeric resolver, port, absolute question, remaining timeout, TCP fallback), not merely mock final T02 result. Verify no system lookup/fallback and no network if opt-in missing. Optional authorized live check only separately initiated by operator, never needed for milestone acceptance. Report limitations and no claim of live security evaluation.
 
 The resolver transport uses plain DNS without encryption, cryptographic response authentication or DNSSEC validation. Controlled maintenance of the versioned IP exclusions and their regression fixtures remains release-preparation work.
+## Mandatory M05 security integration — CR-M04-009 (open)
+Before arbitrary target connections, actual HTTP/TLS transport must enforce fresh trusted resolution for each connection and redirect (including same host), numeric-only pinning without implicit hostname re-resolution, proof expiry/single use, fail-closed private/non-global/mixed/incomplete answers, actual peer IP/port checks before application data, original Host/SNI, certificate hostname/trust verification, no proxy/environment/OS fallback, bounded HTTP/S ports 80/443, deadlines, max 5 redirects and 2 MiB decoded body, sanitized artifacts and adversarial offline tests. Isolated unverified certificate diagnostics must not send application data or weaken normal trust. M04 synthetic peer tests are not integrated SSRF protection. M06 registry transport policy remains separate.
+
+[Final M04 acceptance](../evaluation/m04-acceptance.md). CR-M04-007 plain DNS limitation retained; CR-M04-008 controlled IP policy maintenance M08. No complete SSRF protection claim.

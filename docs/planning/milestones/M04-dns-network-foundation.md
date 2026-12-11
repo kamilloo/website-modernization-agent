@@ -1,5 +1,5 @@
 # M04 — T02 DNS Checker and safe network foundation
-Status: specification prepared, implementation pending. Track A V0.1. M01–M03 accepted; M05 HTTP/TLS next. Poland-only market, not TLD restriction. English engineering documentation and CLI.
+Status: COMPLETE — implemented, independently reviewed, human accepted and merged 2026-12-11. Track A V0.1. M01–M03 accepted; M05 HTTP/TLS next. Poland-only market, not TLD restriction. English engineering documentation and CLI.
 
 ## Scope
 Implement FR-007, T02 part of FR-003/016, NFR-001–005/007–011/013 as applicable. Read-only DNS inventory using dnspython and a reusable fail-closed destination policy, deadline and pinned-connection foundation. M04 must demonstrate the security primitives with synthetic adapters; actual HTTP/TLS peer enforcement and every redirect integration are M05 acceptance gates (not claimed complete by M04). No HTTP/TLS/registration tools, DNS changes, AXFR, enumeration, port scans, AI, qualification, batch orchestration, customer data or Track B.
@@ -47,14 +47,19 @@ Read [T02 specification](../../specifications/tools/T02-dns-checker.md), [networ
 | M04-T25 | Resolver failure and transport injection cannot silently fall back to external network |
 
 ## Acceptance checklist
-- [ ] Exact dependency versions/lock/licence and upstream API verified and recorded.
-- [ ] T02 independently executable with typed DNS inventory and per-query outcomes.
-- [ ] Distinct negative DNS answers versus failures, partial results and bounded processing.
-- [ ] Fail-closed IP/destination/resolver policy, deadlines, pinned dial and peer check primitives tested adversarially.
-- [ ] No target socket connections from T02; approved recursive resolver only; no external traffic in CI.
-- [ ] CLI explicit opt-in, safe JSON, exit codes and privacy tests.
-- [ ] All M04 catalogue scenarios and M02/M03 regressions; installed wheel verified offline.
-- [ ] Ruff, strict mypy, pytest, CI and documentation traceability pass.
-- [ ] Independent review and human acceptance before merge.
+- [x] Exact dependency versions/lock/licence and upstream API verified and recorded.
+- [x] T02 independently executable with typed DNS inventory and per-query outcomes.
+- [x] Distinct negative DNS answers versus failures, partial results and bounded processing.
+- [x] Fail-closed IP/destination/resolver policy, deadlines, pinned dial and peer check primitives tested adversarially.
+- [x] No target socket connections from T02; approved recursive resolver only; no external traffic in CI.
+- [x] CLI explicit opt-in, safe JSON, exit codes and privacy tests.
+- [x] All M04 catalogue scenarios and M02/M03 regressions; installed wheel verified offline.
+- [x] Ruff, strict mypy, pytest, CI and documentation traceability pass.
+- [x] Independent review and human acceptance before merge.
 
 Planning estimate 5–10h including shared security and review; unmeasured, overlaps earlier T02/security estimates, not additive. M05 must integrate and test real HTTP/TLS pinning, Host/SNI, TLS trust and redirect behavior before arbitrary target connections; M06 registry endpoint policy separately integrated. No release tag.
+## Acceptance record
+[Final review and merge evidence](../../evaluation/m04-acceptance.md). 382 tests, 1586/1626 statements (98%) in correction CI. All nine gates accepted; no independent complete local rerun. M05 next. Preserve CR-M03-005/006 and CR-M04-007/008/009; see milestone register.
+
+## Mandatory M05 security integration — CR-M04-009 (open)
+Before arbitrary target connections, actual HTTP/TLS transport must enforce fresh trusted resolution for each connection and redirect (including same host), numeric-only pinning without implicit hostname re-resolution, proof expiry/single use, fail-closed private/non-global/mixed/incomplete answers, actual peer IP/port checks before application data, original Host/SNI, certificate hostname/trust verification, no proxy/environment/OS fallback, bounded HTTP/S ports 80/443, deadlines, max 5 redirects and 2 MiB decoded body, sanitized artifacts and adversarial offline tests. Isolated unverified certificate diagnostics must not send application data or weaken normal trust. M04 synthetic peer tests are not integrated SSRF protection. M06 registry transport policy remains separate.

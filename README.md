@@ -3,7 +3,7 @@ Website Modernization Intelligence Platform
 
 Evidence-based decision support for Polish SME website modernization. The system investigates; the consultant recommends; the owner decides.
 
-**Status** — M01–M03 completed. M03 (T01 Domain Validator) accepted and merged on 2026-12-10; M04 (T02 DNS Checker and safe network foundation) awaits independent review and human acceptance. Live evaluation and V0.1 release remain pending. [M02 acceptance](docs/evaluation/m02-acceptance.md) · [M03 acceptance](docs/evaluation/m03-acceptance.md).
+**Status** — M01–M04 completed. M04 (T02 DNS Checker and safe network foundation) accepted and merged on 2026-12-11; M05 (T03 HTTP / T04 TLS with mandatory transport security integration) is next. Live evaluation and V0.1 release remain pending. [M02 acceptance](docs/evaluation/m02-acceptance.md) · [M03 acceptance](docs/evaluation/m03-acceptance.md) · [M04 acceptance](docs/evaluation/m04-acceptance.md).
 
 ## Documentation
 - [Project baseline](docs/baseline/project-baseline-v0.1.md)
