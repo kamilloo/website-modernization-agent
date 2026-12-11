@@ -58,7 +58,9 @@ ValidatedDomain accepted in M03; DNSRecord/DNSResult accepted in M04; HttpArtifa
 
 ## M04 accepted typed extension
 [DNSRequest, DNSRecord, DNSQueryResult and DNSResult](tools/T02-dns-checker.md) and [resolution proof / destination policy](network-security.md) extend accepted M02/M03 contracts. DNS observations separate from connection authorization; typed per-query outcomes, counts and applied versions, unknowns remain null. See the [M04 implementation evaluation](../evaluation/m04-implementation.md).
-[M04 acceptance](../evaluation/m04-acceptance.md). DNS evidence includes per-query observed_at and negative_ttl; incomplete negatives remain distinct. Process-local resolution proofs are not deserialized authorization. No integrated HTTP/TLS transport yet.
+[M04 acceptance](../evaluation/m04-acceptance.md). DNS evidence includes per-query observed_at and negative_ttl; incomplete negatives remain distinct. Process-local resolution proofs are not deserialized authorization.
 
-## M05 proposed typed extensions
-[HTTPResult/HttpArtifact](tools/T03-http-checker.md), [TLSResult/CertificateResult](tools/T04-tls-checker.md). Reuse M02 envelope and M04 resolver/authorization provenance; no serialized reusable proof. Verified and diagnostic certificate attempts separate. Private bounded artifacts; implementation pending.
+## M05 typed extensions
+[HTTPResult/HttpArtifact](tools/T03-http-checker.md), [TLSResult/CertificateResult](tools/T04-tls-checker.md). Reuse M02 envelope and M04 resolver/authorization provenance; no serialized reusable proof. Verified and diagnostic certificate attempts separate. Private bounded artifacts; independent review and human acceptance pending.
+
+HTTP and TLS evidence use tool IDs T03 and T04. Evidence includes resolver identity and applied policy/configuration versions, observation IDs, and TLS policy and trust-store version and hash where applicable. Peer proof identifiers refer to resolution observations. HTTP redirect/body assessments and calculated certificate lifetime use inferred evidence with supporting observation IDs. A verified TLS outcome records the configured OpenSSL check. Other certificate and transport observations retain their own evidence classification.

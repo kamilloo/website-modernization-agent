@@ -54,3 +54,7 @@ Review triggers: first implementation, dependency/licence changes, security test
 D03 preserves V0.1; D07 approves documentation recovery. ADR-025 refined by D06: named PoC-001 approved, other customer records remain protected; private archive location not verified. D09 open: visibility remains public. See [decision history](decision-history.md) for precise approvals.
 M03 acceptance: [review and deferred findings](../evaluation/m03-acceptance.md). No change to ADRs governing later network tools.
 M04 accepted shared policy, resolution proofs and peer-check primitives; ADR-014/015 later actual HTTP/TLS implementation remains pending. [Acceptance and mandatory security gate](../evaluation/m04-acceptance.md).
+
+### M05 implementation candidate for ADR-014/015/019
+
+ADR-014 uses the public HTTPX custom transport interface with an h11 parser and an application-owned socket boundary. This keeps pooling and parser defaults outside the production path while preserving a library-based HTTP implementation. ADR-015 uses CPython SSL for the verified and diagnostic sessions, pinned certifi for trust and cryptography for leaf metadata. ADR-019 retains a separately typed and bounded private HTML artifact. These selections are pending M05 independent technical review and human acceptance. [Dependency feasibility](../research/dependency-register.md#m05-httptls-feasibility-and-dependency-verification) · [M05 report](../evaluation/m05-implementation.md).

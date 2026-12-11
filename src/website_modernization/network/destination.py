@@ -60,6 +60,18 @@ class NumericDialer[ConnectionT: PeerConnection](Protocol):
     def __call__(self, address: str, port: int, timeout: float, /) -> ConnectionT: ...
 
 
+class DestinationDenied(ValueError):
+    """Resolution or peer identity did not satisfy destination policy."""
+
+
+class DestinationResolutionError(ValueError):
+    """The configured resolver could not complete authorization."""
+
+
+class DestinationResolutionTimeout(DestinationResolutionError):
+    """The resolver returned a typed timeout before an address proof was issued."""
+
+
 class DestinationAuthorizer:
     def __init__(
         self, adapter: Resolver, resolver: ResolverConfig, *, allow_network: bool = False
@@ -84,6 +96,18 @@ class DestinationAuthorizer:
             question = Question(query_id, destination.hostname + ".", rrtype)
             result = self._adapter.query(question, self._resolver, query_budget, allow_network=True)
             query_budget.require_remaining()
+            if result.status == QueryStatus.TIMEOUT:
+                raise DestinationResolutionTimeout("Destination resolution timed out.")
+            if result.status in {
+                QueryStatus.ADAPTER_ERROR,
+                QueryStatus.TRANSPORT_ERROR,
+                QueryStatus.SERVFAIL,
+                QueryStatus.REFUSED,
+                QueryStatus.OTHER_RCODE,
+                QueryStatus.MALFORMED,
+                QueryStatus.LIMIT,
+            }:
+                raise DestinationResolutionError("Destination resolution failed.")
             if (
                 (result.query_id, result.qname, result.qtype, result.resolver)
                 != (query_id, question.qname, rrtype, self._resolver)
@@ -93,21 +117,26 @@ class DestinationAuthorizer:
                 )
                 or (first_chain is not None and result.cname_chain != first_chain)
             ):
-                raise ValueError("Destination address families lack consistent DNS answers.")
+                raise DestinationDenied("Destination address families lack consistent DNS answers.")
             if result.negative_ttl is not None:
                 ttl = min(ttl, result.negative_ttl)
             first_chain = result.cname_chain
             for name in result.cname_chain:
-                checked_hostname(name.removesuffix("."))
+                try:
+                    checked_hostname(name.removesuffix("."))
+                except ValueError:
+                    raise DestinationDenied("Destination alias was denied.") from None
             for record in result.records:
                 ttl = min(ttl, record.ttl)
                 if isinstance(record.payload, AddressData):
                     if address_disposition(record.payload.ip) != "permitted":
-                        raise ValueError("Destination resolution contains a prohibited address.")
+                        raise DestinationDenied(
+                            "Destination resolution contains a prohibited address."
+                        )
                     addresses.add(record.payload.ip)
         deadline = min(budget.deadline, started + ttl)
         if not addresses or deadline <= budget.clock():
-            raise ValueError("No current destination addresses can be authorized.")
+            raise DestinationDenied("No current destination addresses can be authorized.")
         # Keep the originating monotonic clock with the proof for injected-clock tests.
         proof = ResolutionProof(
             destination,
@@ -153,7 +182,7 @@ class DestinationAuthorizer:
                 or numeric_ip(peer) != numeric_ip(address)
                 or port != destination.port
             ):
-                raise ValueError("The actual peer does not match the authorized endpoint.")
+                raise DestinationDenied("The actual peer does not match the authorized endpoint.")
             lease.require_remaining()
             if proof._clock() >= proof._deadline:
                 raise TimeoutError("Destination proof expired during the dial.")

@@ -94,3 +94,24 @@ PyPI listed both artifacts as non-yanked and their hashes matched the lock. The 
 
 T02 uses `dns.message.make_query` and `dns.query.udp` / `dns.query.tcp` with supplied numeric resolver sockets. Synthetic wire fixtures exercise response source and question checks, truncation fallback, class and RCODE handling, malformed responses, typed payloads and transport failures. Application deadlines use monotonic remaining time on each blocking socket operation. T02 performs no discovery of system resolver settings. [dnspython query API](https://dnspython.readthedocs.io/en/stable/query.html) · [M04 evaluation](../evaluation/m04-implementation.md).
 M04 accepted 2026-12-11; [review record](../evaluation/m04-acceptance.md). dnspython 2.9.2 selected for M04, ISC, no unconditional new transitives according to implementer. Upstream licence/advisory checks not independently repeated during final review. Preserve CR-M03-006 PSL update and CR-M04-008 IP policy maintenance before V0.1/M08.
+
+## M05 HTTP/TLS feasibility and dependency verification
+
+| Role | Distribution | Resolved version | Installed licence metadata |
+| --- | --- | --- | --- |
+| Direct | [HTTPX](https://pypi.org/project/httpx/0.28.1/) | 0.28.1 | BSD-3-Clause |
+| Direct | [h11](https://pypi.org/project/h11/0.16.0/) | 0.16.0 | MIT |
+| Direct | [cryptography](https://pypi.org/project/cryptography/51.0.1/) | 51.0.1 | Apache-2.0 OR BSD-3-Clause |
+| Direct, already locked via requests | [certifi](https://pypi.org/project/certifi/2026.11.20/) | 2026.11.20 | MPL-2.0 |
+| Transitive via HTTPX | [HTTP Core](https://pypi.org/project/httpcore/1.0.9/) | 1.0.9 | BSD-3-Clause |
+| Transitive via HTTPX | [anyio](https://pypi.org/project/anyio/4.16.0/) | 4.16.0 | MIT |
+| Transitive via cryptography on CPython | [cffi](https://pypi.org/project/cffi/2.1.1/) | 2.1.1 | MIT-0 |
+| Transitive via cffi on CPython | [pycparser](https://pypi.org/project/pycparser/3.12/) | 3.12 | BSD-3-Clause |
+
+HTTPX also uses existing idna 3.21, and anyio shares the existing typing-extensions 4.16.0 on Python 3.12–3.14. The opt-in HTTPX compression, SOCKS and HTTP/2 extras are absent. The seven added packages and certifi were queried by exact version through OSV `v1/querybatch` on 2026-12-11. Each returned an empty vulnerability list. h11 0.16.0 includes the upstream fix for malformed chunked framing, and HTTP Core 1.0.9 requires at least that version. This is a point-in-time comparison with published advisories. [OSV query documentation](https://google.github.io/osv.dev/api/) · [h11 advisory](https://github.com/python-hyper/h11/security/advisories/GHSA-vqfr-h8mv-ghfj).
+
+HTTPX exposes a public `BaseTransport.handle_request` extension point. The checker uses it directly with HTTPX request and response objects and a bounded h11 event parser. HTTP Core's public network backend can control dials, but its pool and HTTP/1.1 parser API cannot express the exact WMA header/interim limits before parsing without duplicating framing checks or relying on private connection internals. The custom HTTPX adapter owns the socket lifecycle and bounds parser input directly. No stock transport or default client is constructed. [HTTPX transports](https://www.python-httpx.org/advanced/transports/#custom-transports) · [HTTP Core network backends](https://www.encode.io/httpcore/network-backends/) · [h11 API](https://h11.readthedocs.io/en/latest/api.html).
+
+CPython's `ssl` performs the handshake and verification with minimum TLS 1.2 and a context loaded only from certifi. CPython 3.12.16 used OpenSSL 3.5.10 in local verification. The cryptography wheel used OpenSSL 4.1.1 and supplies DER X.509 parsing with UTC validity accessors. Both OpenSSL releases appear on the upstream 2026-12-01 security release timeline. OpenSSL is Apache-2.0. The installed certifi bundle was SHA-256 `bb92c6ac31c92f4f553bffd6bf093db02c858c23e111b0b4df9bafa3fdbe00d1`. The app uses that distribution's bundle and does not copy it into its own wheel. [Cryptography release notes](https://cryptography.io/en/51.0.1/changelog/) · [OpenSSL release timeline](https://www.openssl-library.org/news/timeline/) · [OpenSSL licence](https://www.openssl-library.org/source/license/).
+
+`uv.lock` SHA-256 `4f1497847b3c65dc588309f0254c1ebcc5be95e68d4aa08effb37f7ac0873550`. Locked sync and hash-checked installation used uv 0.13.13. Previously selected package versions were preserved.
