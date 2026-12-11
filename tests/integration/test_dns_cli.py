@@ -151,3 +151,15 @@ def test_private_atomic_output(tmp_path, capsys, monkeypatch):
     assert "private path" not in capsys.readouterr().err
     assert destination.read_bytes() == original
     assert list(destination.parent.iterdir()) == [destination]
+
+
+def test_unexpected_dns_cli_failure_has_safe_diagnostic(capsys):
+    class BrokenChecker:
+        def execute(self, _request):
+            raise RuntimeError("https://user:secret@example.com/private")
+
+    code = main(["dns", "example.com"], dns_checker=BrokenChecker())
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.out == ""
+    assert captured.err == "DNS check failed: could not construct the result.\n"

@@ -89,11 +89,13 @@ class DestinationAuthorizer:
                 != (query_id, question.qname, rrtype, self._resolver)
                 or not (
                     result.status == QueryStatus.ANSWER
-                    or (result.status == QueryStatus.NODATA and result.negative_soa)
+                    or (result.status == QueryStatus.NODATA and result.negative_ttl is not None)
                 )
                 or (first_chain is not None and result.cname_chain != first_chain)
             ):
                 raise ValueError("Destination address families lack consistent DNS answers.")
+            if result.negative_ttl is not None:
+                ttl = min(ttl, result.negative_ttl)
             first_chain = result.cname_chain
             for name in result.cname_chain:
                 checked_hostname(name.removesuffix("."))

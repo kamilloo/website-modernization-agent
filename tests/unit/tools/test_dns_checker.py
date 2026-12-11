@@ -1,3 +1,5 @@
+from asyncio import CancelledError as AsyncCancelled
+from concurrent.futures import CancelledError as FutureCancelled
 from datetime import UTC, datetime
 
 import pytest
@@ -100,7 +102,9 @@ def test_preflight_and_queries_share_total_budget(spend_in_preflight):
                     QueryStatus.NODATA,
                     now,
                     0,
+                    negative_ttl=60,
                     rcode=0,
+                    observed_at=now,
                     terminal=question.qname,
                 )
             clock.elapsed += budget.remaining()
@@ -178,7 +182,7 @@ def test_inventory_retention_limits(quantity):
                         payload=CAAData(
                             flags=i,
                             tag_base64="YQ==",
-                            value_base64="AAAA" * 3200,
+                            value_base64="AAAA" * 4300,
                         ),
                     )
                     for i in range(1, 129)
@@ -190,7 +194,9 @@ def test_inventory_retention_limits(quantity):
                 QueryStatus.ANSWER if records else QueryStatus.NODATA,
                 now,
                 0,
+                negative_ttl=None if records else 60,
                 rcode=0,
+                observed_at=now,
                 records=records,
                 terminal=question.qname,
             )
@@ -222,7 +228,9 @@ def test_mismatched_adapter_response_is_malformed_and_other_queries_continue():
                 QueryStatus.NODATA,
                 now,
                 0,
+                negative_ttl=60,
                 rcode=0,
+                observed_at=now,
                 terminal=question.qname,
             )
 
@@ -230,3 +238,245 @@ def test_mismatched_adapter_response_is_malformed_and_other_queries_continue():
     assert result.status == ToolStatus.PARTIAL
     assert result.data.completed_count == 10
     assert result.data.queries[0].status == QueryStatus.MALFORMED
+
+
+@pytest.mark.parametrize(
+    "stage", ["preflight", "adapter", "evidence", "summary", "inventory", "serialize", "fatal"]
+)
+def test_unexpected_failures_are_safe_and_preserve_observations(monkeypatch, stage):
+    secret = "https://user:password@example.com/private?token=secret"
+    calls = []
+
+    class Adapter:
+        def query(self, question, resolver, budget, *, allow_network):
+            calls.append(question.qtype)
+            if stage == "adapter" and len(calls) == 2:
+                raise RuntimeError(secret)
+            now = datetime.now(UTC)
+            return question.outcome(
+                resolver,
+                QueryStatus.NODATA,
+                now,
+                0,
+                rcode=0,
+                observed_at=now,
+                negative_ttl=30,
+                terminal=question.qname,
+            )
+
+    class Preflight:
+        def execute(self, original):
+            if stage == "preflight":
+                raise RuntimeError(secret)
+            return domain_validator.DomainValidator().execute(original)
+
+    from website_modernization.models.tool import ToolResult
+    from website_modernization.tools import dns_checker as module
+
+    target, name = {
+        "evidence": (module, "_query_evidence"),
+        "inventory": (module, "DNSResult"),
+        "summary": (module, "Evidence"),
+        "fatal": (module, "DNSResult"),
+        "serialize": (ToolResult[DNSResult], "model_dump_json"),
+    }.get(stage, (None, None))
+    if target is not None:
+        original = getattr(target, name)
+        failures = 0
+
+        def fail_once(*args, **kwargs):
+            nonlocal failures
+            if stage == "fatal" or (
+                not failures
+                and (stage != "summary" or kwargs.get("attribute") == "dns.inventory_complete")
+            ):
+                failures += 1
+                raise RuntimeError(secret)
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(target, name, fail_once)
+
+    result = DNSChecker(Adapter(), preflight=Preflight()).execute(request(secret.split("@")[1]))
+    assert "secret" not in result.model_dump_json()
+    assert "password" not in result.model_dump_json()
+    if stage == "preflight":
+        assert result.status == ToolStatus.FAILED and result.target == "[redacted]"
+        assert result.errors[0].code == "preflight_failed"
+        assert not calls and result.data is None
+    elif stage == "fatal":
+        assert len(calls) == 12 and result.status == ToolStatus.FAILED
+        assert result.errors[0].code == "result_construction_failed"
+        assert result.data is None and not result.evidence
+    else:
+        assert len(calls) == 12 and result.status == ToolStatus.PARTIAL
+        assert result.data.completed_count == (11 if stage == "adapter" else 12)
+        assert result.data.queries[0].status == QueryStatus.NODATA
+        assert result.data.queries[-1].status == QueryStatus.NODATA
+        if stage == "adapter":
+            assert result.data.queries[1].error.code == "adapter_error"
+        else:
+            assert result.errors[0].code == "result_construction_failed"
+
+
+def test_incomplete_negative_outcomes_do_not_count_as_completed():
+    class Adapter:
+        def query(self, question, resolver, budget, *, allow_network):
+            status = {
+                RecordType.A: QueryStatus.NODATA,
+                RecordType.AAAA: QueryStatus.INCONCLUSIVE,
+            }.get(question.qtype, QueryStatus.REFERRAL)
+            now = datetime.now(UTC)
+            return question.outcome(
+                resolver,
+                status,
+                now,
+                0,
+                rcode=0,
+                observed_at=now,
+                terminal=question.qname,
+                negative_ttl=10 if status == QueryStatus.NODATA else None,
+            )
+
+    result = DNSChecker(Adapter()).execute(request())
+    assert result.status == ToolStatus.PARTIAL
+    assert (result.data.completed_count, result.data.failed_count) == (2, 10)
+    query = result.data.queries[1]
+    evidence = {
+        e.attribute: e for e in result.evidence if e.details.get("query_id") == str(query.query_id)
+    }
+    assert evidence["dns.query_status"].value == "inconclusive"
+    assert evidence["dns.rcode"].value == 0
+    assert evidence["dns.records"].value is None
+    assert evidence["dns.records"].observed_at == query.observed_at
+
+
+@pytest.mark.parametrize("stage", ["preflight", "adapter"])
+@pytest.mark.parametrize("error", [KeyboardInterrupt, AsyncCancelled, FutureCancelled])
+def test_interruptions_and_cancellation_propagate(stage, error):
+    class Interrupted:
+        def execute(self, _request):
+            raise error
+
+        def query(self, *_args, **_kwargs):
+            raise error
+
+    checker = DNSChecker(Interrupted(), preflight=Interrupted() if stage == "preflight" else None)
+    with pytest.raises(error):
+        checker.execute(request())
+
+
+def test_complete_artifact_budget_accounts_for_long_names_aliases_and_evidence():
+    from website_modernization.models.dns import NameData, record_json_size
+
+    class LargeInventory:
+        retained_bytes = 0
+
+        def query(self, question, resolver, budget, *, allow_network):
+            now = datetime.now(UTC)
+            chain = ()
+            records = ()
+            if question.qtype == RecordType.A and question.qname == "example.com.":
+                chain = tuple(f"{index}" + ".".join([r"\001" * 60] * 4) + "." for index in range(8))
+                owners = (question.qname, *chain[:-1])
+                records = tuple(
+                    DNSRecord(
+                        query_id=question.query_id,
+                        owner=owner,
+                        rrtype=RecordType.CNAME,
+                        ttl=60,
+                        observed_at=now,
+                        payload=NameData(target=target),
+                    )
+                    for owner, target in zip(owners, chain, strict=True)
+                ) + (
+                    DNSRecord(
+                        query_id=question.query_id,
+                        owner=chain[-1],
+                        rrtype=RecordType.A,
+                        ttl=60,
+                        observed_at=now,
+                        payload=AddressData(ip="8.8.8.8"),
+                    ),
+                )
+            elif question.qtype == RecordType.CAA:
+                batch = []
+                for i in range(128):
+                    remaining = MAX_OUTPUT - 1000 - self.retained_bytes
+                    chunks = min((remaining - 500) // 4, 20_000)
+                    if chunks < 1:
+                        break
+                    record = DNSRecord(
+                        query_id=question.query_id,
+                        owner=question.qname,
+                        rrtype=RecordType.CAA,
+                        ttl=60,
+                        observed_at=now,
+                        payload=CAAData(flags=i, tag_base64="YQ==", value_base64="AAAA" * chunks),
+                    )
+                    self.retained_bytes += record_json_size(record)
+                    batch.append(record)
+                records = tuple(batch)
+            if question.qtype != RecordType.CAA:
+                self.retained_bytes += sum(map(record_json_size, records))
+            return question.outcome(
+                resolver,
+                QueryStatus.ANSWER if records else QueryStatus.NODATA,
+                now,
+                0,
+                rcode=0,
+                observed_at=now,
+                negative_ttl=None if records else 30,
+                records=records,
+                chain=chain,
+                terminal=chain[-1] if chain else question.qname,
+            )
+
+    from website_modernization.models.tool import ToolResult
+
+    adapter = LargeInventory()
+    result = DNSChecker(adapter).execute(request())
+    assert MAX_OUTPUT - 1500 < adapter.retained_bytes < MAX_OUTPUT
+    document = result.model_dump_json()
+    assert len(document.encode("utf-8")) + 1 <= MAX_OUTPUT
+    assert ToolResult[DNSResult].model_validate_json(document) == result
+    assert result.status == ToolStatus.PARTIAL
+    assert (result.data.completed_count, result.data.failed_count) == (11, 1)
+    first, limited = result.data.queries[0], result.data.queries[-2]
+    assert len(first.cname_chain) == 8 and len(first.records) == 9
+    assert limited.status == QueryStatus.LIMIT and not limited.records
+    attributes = {
+        e.attribute: e
+        for e in result.evidence
+        if e.details.get("query_id") == str(limited.query_id)
+    }
+    assert attributes["dns.records"].value is None
+    assert attributes["dns.query_status"].value == "limit_exceeded"
+    ids = {e.evidence_id for e in result.evidence}
+    assert all(set(e.supporting_evidence_ids) <= ids for e in result.evidence)
+
+
+def test_late_adapter_result_is_timed_out_with_known_rcode():
+    clock = Clock()
+
+    class LateAdapter:
+        def query(self, question, resolver, budget, *, allow_network):
+            clock.elapsed += budget.remaining()
+            now = datetime.now(UTC)
+            return question.outcome(
+                resolver,
+                QueryStatus.NODATA,
+                now,
+                0,
+                rcode=0,
+                observed_at=now,
+                terminal=question.qname,
+                negative_ttl=30,
+            )
+
+    result = DNSChecker(LateAdapter(), clock=clock).execute(request(timeout=2))
+    assert result.status == ToolStatus.TIMEOUT
+    first = result.data.queries[0]
+    assert first.status == QueryStatus.TIMEOUT
+    assert first.rcode == 0 and first.observed_at is not None
+    assert not first.records and first.negative_ttl is None
+    assert result.data.skipped_count == 11

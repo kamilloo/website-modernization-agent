@@ -16,8 +16,8 @@ MAX_QUERY_RECORDS = 128
 MAX_TEXT = 4096
 MAX_ALIASES = 8
 MAX_RECORDS = 512
-MAX_RECORD_JSON = 1536 * 1024
 MAX_OUTPUT = 2 * 1024 * 1024
+MAX_RECORD_JSON = MAX_OUTPUT
 
 # Explicit exclusions cover gaps and cross-version differences in ipaddress.
 _IPV4_DENIED = tuple(

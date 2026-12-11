@@ -1,9 +1,10 @@
 """T02 recursive DNS inventory."""
 
 from collections.abc import Callable
+from concurrent.futures import CancelledError
 from datetime import UTC, datetime
 from time import monotonic
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from pydantic import JsonValue
 
@@ -23,6 +24,7 @@ from ..models.tool import ToolError, ToolRequest, ToolResult, ToolStatus
 from ..network.budget import Budget
 from ..network.policy import (
     CONFIG_VERSION,
+    MAX_OUTPUT,
     MAX_RECORD_JSON,
     MAX_RECORDS,
     POLICY_VERSION,
@@ -45,6 +47,7 @@ def _query_evidence(result: DNSQueryResult) -> list[Evidence]:
         "resolver": result.resolver.address,
         "port": result.resolver.port,
         "terminal_name": result.terminal_name,
+        "negative_ttl": result.negative_ttl,
     }
 
     def fact(attribute: str, value: JsonValue, kind: EvidenceType) -> Evidence:
@@ -55,7 +58,7 @@ def _query_evidence(result: DNSQueryResult) -> list[Evidence]:
             value=value,
             evidence_type=kind,
             source=result.resolver.source,
-            observed_at=result.queried_at,
+            observed_at=result.observed_at or result.queried_at,
             verification_status=VerificationStatus.UNVERIFIED,
             details=details,
         )
@@ -88,6 +91,29 @@ def _query_evidence(result: DNSQueryResult) -> list[Evidence]:
     return evidence
 
 
+def _elapsed_ms(clock: Callable[[], float], start: float) -> int:
+    return max(0, int((clock() - start) * 1000))
+
+
+def _construction_error() -> ToolError:
+    return ToolError(
+        code="result_construction_failed",
+        message="DNS result construction failed.",
+        retryable=False,
+    )
+
+
+def _limited(query: DNSQueryResult) -> DNSQueryResult:
+    return Question(query.query_id, query.qname, query.qtype).outcome(
+        query.resolver,
+        QueryStatus.LIMIT,
+        query.queried_at,
+        query.duration_ms,
+        rcode=query.rcode,
+        observed_at=query.observed_at,
+    )
+
+
 class DNSChecker:
     def __init__(
         self,
@@ -113,11 +139,23 @@ class DNSChecker:
             started_at=started_at,
             duration_ms=0,
         )
-        self._execute(request, budget, result)
-        result.duration_ms = int((self._clock() - start) * 1000)
+        try:
+            self._execute(request, budget, result, start)
+        except CancelledError:
+            raise
+        except Exception:
+            result.status = ToolStatus.FAILED
+            result.data = None
+            result.evidence.clear()
+            result.warnings.clear()
+            result.errors = [_construction_error()]
+        if result.data is None:
+            result.duration_ms = _elapsed_ms(self._clock, start)
         return result
 
-    def _execute(self, request: DNSRequest, budget: Budget, result: ToolResult[DNSResult]) -> None:
+    def _execute(
+        self, request: DNSRequest, budget: Budget, result: ToolResult[DNSResult], start: float
+    ) -> None:
         def stop(status: ToolStatus, code: str, message: str, *, retryable: bool = False) -> None:
             result.status = status
             result.errors.append(ToolError(code=code, message=message, retryable=retryable))
@@ -140,14 +178,22 @@ class DNSChecker:
                 ToolStatus.TIMEOUT, "preflight_timeout", "DNS preflight timed out.", retryable=True
             )
             return
-        preflight = self._preflight.execute(
-            ToolRequest(
-                target=request.target,
-                timeout=preflight_remaining,
-                policy_version=t01.POLICY_VERSION,
-                config_version=t01.CONFIG_VERSION,
+        try:
+            preflight = self._preflight.execute(
+                ToolRequest(
+                    target=request.target,
+                    timeout=preflight_remaining,
+                    policy_version=t01.POLICY_VERSION,
+                    config_version=t01.CONFIG_VERSION,
+                )
             )
-        )
+            if not isinstance(preflight, ToolResult):
+                raise TypeError("Invalid domain preflight result.")
+        except CancelledError:
+            raise
+        except Exception:
+            stop(ToolStatus.FAILED, "preflight_failed", "Domain preflight failed.")
+            return
         if preflight.status == ToolStatus.TIMEOUT or not budget.remaining():
             stop(
                 ToolStatus.TIMEOUT, "preflight_timeout", "DNS preflight timed out.", retryable=True
@@ -174,13 +220,50 @@ class DNSChecker:
             return
         result.target = hostname
         queries = self._run_plan(hostname, domain, resolver, budget)
+        construction_failed = False
+        while True:
+            try:
+                self._populate(result, domain, preflight.execution_id, resolver, queries, budget)
+                if construction_failed:
+                    result.errors.append(_construction_error())
+                    if result.data is not None and result.data.completed_count:
+                        result.status = ToolStatus.PARTIAL
+                result.duration_ms = _elapsed_ms(self._clock, start)
+                size = len(result.model_dump_json().encode("utf-8")) + 1
+            except CancelledError:
+                raise
+            except Exception:
+                if construction_failed:
+                    raise
+                # Recover from a transient result-construction failure without querying again.
+                construction_failed = True
+                continue
+            if size <= MAX_OUTPUT:
+                return
+            # Rebuild metadata and evidence after replacing the newest retained answer.
+            for index in range(len(queries) - 1, -1, -1):
+                if queries[index].records:
+                    queries = (*queries[:index], _limited(queries[index]), *queries[index + 1 :])
+                    break
+            else:
+                raise ValueError("DNS result metadata exceeded the artifact limit.")
+
+    def _populate(
+        self,
+        result: ToolResult[DNSResult],
+        domain: str,
+        preflight_id: UUID,
+        resolver: ResolverConfig,
+        queries: tuple[DNSQueryResult, ...],
+        budget: Budget,
+    ) -> None:
         attempted = sum(item.queried_at is not None for item in queries)
         completed = sum(item.status in COMPLETED for item in queries)
         complete = completed == len(queries)
         result.data = DNSResult(
-            hostname=hostname,
+            hostname=result.target,
             registrable_domain=domain,
-            t01_execution_id=preflight.execution_id,
+            t01_execution_id=preflight_id,
             resolver=resolver,
             planned_count=len(queries),
             attempted_count=attempted,
@@ -190,56 +273,79 @@ class DNSChecker:
             inventory_complete=complete,
             queries=queries,
         )
-        result.evidence.extend(evidence for item in queries for evidence in _query_evidence(item))
-        result.evidence.append(
-            Evidence(
-                evidence_id=uuid4(),
-                subject=hostname,
-                attribute="dns.inventory_complete",
-                value=complete,
-                evidence_type=EvidenceType.INFERRED,
-                source="T02",
-                observed_at=datetime.now(UTC),
-                verification_status=VerificationStatus.UNVERIFIED,
-                supporting_evidence_ids=[
-                    evidence.evidence_id
-                    for evidence in result.evidence
-                    if evidence.attribute == "dns.query_status"
-                ],
-                details={
-                    "planned": len(queries),
-                    "attempted": attempted,
-                    "completed": completed,
-                    "failed": attempted - completed,
-                    "skipped": len(queries) - attempted,
-                    "t01_execution_id": str(preflight.execution_id),
-                    "policy_version": POLICY_VERSION,
-                    "config_version": CONFIG_VERSION,
-                },
+        result.errors.clear()
+        result.warnings.clear()
+        result.evidence.clear()
+        evidence_failed = False
+        for item in queries:
+            try:
+                result.evidence.extend(_query_evidence(item))
+            except CancelledError:
+                raise
+            except Exception:
+                evidence_failed = True
+        try:
+            result.evidence.append(
+                Evidence(
+                    evidence_id=uuid4(),
+                    subject=result.target,
+                    attribute="dns.inventory_complete",
+                    value=complete,
+                    evidence_type=EvidenceType.INFERRED,
+                    source="T02",
+                    observed_at=datetime.now(UTC),
+                    verification_status=VerificationStatus.UNVERIFIED,
+                    supporting_evidence_ids=[
+                        evidence.evidence_id
+                        for evidence in result.evidence
+                        if evidence.attribute == "dns.query_status"
+                    ],
+                    details={
+                        "planned": len(queries),
+                        "attempted": attempted,
+                        "completed": completed,
+                        "failed": attempted - completed,
+                        "skipped": len(queries) - attempted,
+                        "t01_execution_id": str(preflight_id),
+                        "policy_version": POLICY_VERSION,
+                        "config_version": CONFIG_VERSION,
+                    },
+                )
             )
-        )
-        if any(item.truncated for item in queries):
+        except CancelledError:
+            raise
+        except Exception:
+            evidence_failed = True
+        if evidence_failed:
+            result.errors.append(_construction_error())
+        limited = any(item.truncated for item in queries)
+        if limited:
             result.warnings.append("DNS record inventory was limited.")
-        if complete:
+        if complete and not evidence_failed:
             result.status = ToolStatus.SUCCESS
-        elif completed:
-            result.warnings.append("DNS inventory is incomplete.")
+        elif completed or limited:
+            if not complete:
+                result.warnings.append("DNS inventory is incomplete.")
             result.status = ToolStatus.PARTIAL
         elif not budget.remaining() or all(
             item.status in {QueryStatus.TIMEOUT, QueryStatus.SKIPPED} for item in queries
         ):
-            stop(
-                ToolStatus.TIMEOUT,
-                "dns_timeout",
-                "No DNS queries completed before timeout.",
-                retryable=True,
+            result.status = ToolStatus.TIMEOUT
+            result.errors.append(
+                ToolError(
+                    code="dns_timeout",
+                    message="No DNS queries completed before timeout.",
+                    retryable=True,
+                )
             )
         else:
-            stop(
-                ToolStatus.FAILED,
-                "dns_failed",
-                "No DNS queries completed.",
-                retryable=any(item.error and item.error.retryable for item in queries),
+            result.status = ToolStatus.FAILED
+            result.errors.append(
+                ToolError(
+                    code="dns_failed",
+                    message="No DNS queries completed.",
+                    retryable=any(item.error and item.error.retryable for item in queries),
+                )
             )
 
     def _run_plan(
@@ -272,34 +378,46 @@ class DNSChecker:
                         resolver,
                         QueryStatus.TIMEOUT,
                         queried_at,
-                        int((budget.clock() - began) * 1000),
+                        _elapsed_ms(budget.clock, began),
                         rcode=observation.rcode,
+                        observed_at=observation.observed_at,
                     )
-            except TimeoutError:
+                else:
+                    # Validate adapter fields and replace arbitrary diagnostic text
+                    # with the stable description for the reported outcome.
+                    observation = question.outcome(
+                        resolver,
+                        observation.status,
+                        observation.queried_at,
+                        _elapsed_ms(budget.clock, began),
+                        rcode=observation.rcode,
+                        records=observation.records,
+                        chain=observation.cname_chain,
+                        terminal=observation.terminal_name,
+                        negative_ttl=observation.negative_ttl,
+                        observed_at=observation.observed_at,
+                    )
+                added_bytes = sum(record_json_size(record) for record in observation.records)
+            except CancelledError:
+                raise
+            except Exception as error:
+                if isinstance(error, TimeoutError):
+                    status = QueryStatus.TIMEOUT
+                elif isinstance(error, ValueError):
+                    status = QueryStatus.MALFORMED
+                elif isinstance(error, OSError):
+                    status = QueryStatus.TRANSPORT_ERROR
+                else:
+                    status = QueryStatus.ADAPTER_ERROR
                 observation = question.outcome(
-                    resolver, QueryStatus.TIMEOUT, queried_at, int((budget.clock() - began) * 1000)
+                    resolver, status, queried_at, _elapsed_ms(budget.clock, began)
                 )
-            except (OSError, ValueError) as error:
-                status = (
-                    QueryStatus.MALFORMED
-                    if isinstance(error, ValueError)
-                    else QueryStatus.TRANSPORT_ERROR
-                )
-                observation = question.outcome(
-                    resolver, status, queried_at, int((budget.clock() - began) * 1000)
-                )
-            added_bytes = sum(record_json_size(record) for record in observation.records)
+                added_bytes = 0
             if (
                 record_count + len(observation.records) > MAX_RECORDS
                 or record_bytes + added_bytes > MAX_RECORD_JSON
             ):
-                observation = question.outcome(
-                    resolver,
-                    QueryStatus.LIMIT,
-                    observation.queried_at,
-                    observation.duration_ms,
-                    rcode=observation.rcode,
-                )
+                observation = _limited(observation)
             else:
                 record_count += len(observation.records)
                 record_bytes += added_bytes

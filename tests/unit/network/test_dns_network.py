@@ -196,7 +196,7 @@ def test_rcode_and_alias(monkeypatch, rcode, answer, expected):
     if answer == "alias":
         assert result.cname_chain == ("alias.example.com.",)
         assert result.terminal_name == "alias.example.com."
-        assert result.negative_soa
+        assert result.negative_ttl == 5
         assert result.records[0].rrtype == RecordType.CNAME
 
 
@@ -242,7 +242,7 @@ def test_failed_transport_never_falls_back(monkeypatch, problem):
 @pytest.mark.parametrize(
     ("spent", "seconds", "tcp_truncated", "expected", "operations"),
     [
-        (2, 60, False, QueryStatus.NODATA, [5, 5, 3, 3, 3, 3]),
+        (2, 60, False, QueryStatus.INCONCLUSIVE, [5, 5, 3, 3, 3, 3]),
         (2, 3, True, QueryStatus.LIMIT, [3, 3, 1, 1, 1, 1]),
         (5, 60, False, QueryStatus.TIMEOUT, [5, 5]),
     ],
@@ -340,11 +340,14 @@ def test_transport_requires_opt_in_and_numeric_public_resolver():
 
 
 class DestinationDNS:
-    def __init__(self, addresses=("8.8.8.8",), *, alias=None, ttl=20, v6=QueryStatus.NODATA):
+    def __init__(
+        self, addresses=("8.8.8.8",), *, alias=None, ttl=20, v6=QueryStatus.NODATA, negative_ttl=90
+    ):
         self.addresses = addresses
         self.alias = alias
         self.ttl = ttl
         self.v6 = v6
+        self.negative_ttl = negative_ttl
         self.calls = []
 
     def query(self, question, resolver, budget, *, allow_network=False):
@@ -383,6 +386,7 @@ class DestinationDNS:
                 now,
                 0,
                 rcode=0,
+                observed_at=now,
                 records=tuple(records),
                 chain=chain,
                 terminal=owner,
@@ -394,13 +398,26 @@ class DestinationDNS:
                 now,
                 0,
                 rcode=0,
-                negative_soa=True,
+                observed_at=now,
+                negative_ttl=self.negative_ttl,
                 records=tuple(records),
                 chain=chain,
                 terminal=owner,
             )
         if self.v6 == QueryStatus.NXDOMAIN:
-            return question.outcome(resolver, self.v6, now, 0, rcode=3, terminal=question.qname)
+            return question.outcome(
+                resolver, self.v6, now, 0, rcode=3, observed_at=now, terminal=question.qname
+            )
+        if self.v6 == QueryStatus.INCONCLUSIVE:
+            return question.outcome(
+                resolver,
+                self.v6,
+                now,
+                0,
+                rcode=0,
+                observed_at=now,
+                terminal=question.qname,
+            )
         return question.outcome(resolver, self.v6, now, 0)
 
 
@@ -574,6 +591,159 @@ def test_typed_record_and_query_invariants():
         )
     question = transport.Question(uuid4(), "example.com.", RecordType.A)
     with pytest.raises(ValidationError):
-        question.outcome(RESOLVER, QueryStatus.ANSWER, now, 0, rcode=0, terminal=question.qname)
+        question.outcome(
+            RESOLVER, QueryStatus.ANSWER, now, 0, rcode=0, observed_at=now, terminal=question.qname
+        )
     with pytest.raises(ValidationError):
-        question.outcome(RESOLVER, QueryStatus.NODATA, now, 0, rcode=3, terminal=question.qname)
+        question.outcome(
+            RESOLVER, QueryStatus.NODATA, now, 0, rcode=3, observed_at=now, terminal=question.qname
+        )
+
+
+@pytest.mark.parametrize(
+    ("scenario", "qtype", "expected", "hops"),
+    [
+        ("direct", RecordType.CNAME, QueryStatus.ANSWER, 1),
+        ("chain", RecordType.CNAME, QueryStatus.ANSWER, 2),
+        ("chain", RecordType.A, QueryStatus.INCONCLUSIVE, 2),
+        ("nxdomain", RecordType.AAAA, QueryStatus.NXDOMAIN, 2),
+        ("nxdomain", RecordType.CNAME, QueryStatus.NXDOMAIN, 2),
+        ("conflict", RecordType.CNAME, QueryStatus.MALFORMED, 0),
+        ("conflict", RecordType.A, QueryStatus.MALFORMED, 0),
+        ("coexists", RecordType.A, QueryStatus.MALFORMED, 0),
+        ("coexists", RecordType.CNAME, QueryStatus.MALFORMED, 0),
+        ("unrelated", RecordType.CNAME, QueryStatus.MALFORMED, 0),
+    ],
+)
+def test_direct_cname_and_traversal(monkeypatch, scenario, qtype, expected, hops):
+    def respond(q, _protocol):
+        reply = dns.message.make_response(q)
+        reply.answer.append(
+            dns.rrset.from_text("example.com.", 10, "IN", "CNAME", "alias.example.com.")
+        )
+        if scenario in {"chain", "nxdomain", "unrelated"}:
+            owner = "elsewhere.example.com." if scenario == "unrelated" else "alias.example.com."
+            reply.answer.append(
+                dns.rrset.from_text(owner, 5, "IN", "CNAME", "terminal.example.com.")
+            )
+        if scenario == "nxdomain":
+            reply.set_rcode(dns.rcode.NXDOMAIN)
+        if scenario == "conflict":
+            reply.answer.append(
+                dns.rrset.from_text("example.com.", 10, "IN", "CNAME", "different.example.com.")
+            )
+        if scenario == "coexists":
+            reply.answer.append(dns.rrset.from_text("example.com.", 10, "IN", "A", "8.8.8.8"))
+        return reply
+
+    wire = Wire(monkeypatch, respond)
+    result = check(qtype)
+    assert result.status == expected
+    assert len(result.records) == len(result.cname_chain) == hops
+    assert result.terminal_name == (result.cname_chain[-1] if hops else None)
+    if hops:
+        assert result.records[0].owner == result.qname
+        assert result.observed_at >= result.queried_at
+        assert all(record.observed_at == result.observed_at for record in result.records)
+        fields = result.model_dump(mode="json")
+        fields["terminal_name"] = "elsewhere.example.com."
+        with pytest.raises(ValidationError):
+            DNSQueryResult.model_validate(fields)
+    assert len(wire.calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("soa", "ns", "status", "negative_ttl"),
+    [
+        (None, None, QueryStatus.INCONCLUSIVE, None),
+        (("elsewhere.com.", 10, 4), None, QueryStatus.INCONCLUSIVE, None),
+        (("example.com.", 10, 4), None, QueryStatus.NODATA, 4),
+        (("example.com.", 2, 4), None, QueryStatus.NODATA, 2),
+        (("example.com.", 10, 0), None, QueryStatus.NODATA, 0),
+        (None, "example.com.", QueryStatus.REFERRAL, None),
+        (("com.", 10, 4), "example.com.", QueryStatus.REFERRAL, None),
+        (("example.com.", 10, 4), "example.com.", QueryStatus.NODATA, 4),
+        (None, "elsewhere.com.", QueryStatus.INCONCLUSIVE, None),
+    ],
+)
+def test_empty_noerror_classification(monkeypatch, soa, ns, status, negative_ttl):
+    def respond(q, _protocol):
+        reply = dns.message.make_response(q)
+        if soa:
+            owner, ttl, minimum = soa
+            reply.authority.append(
+                dns.rrset.from_text(
+                    owner,
+                    ttl,
+                    "IN",
+                    "SOA",
+                    f"ns.example.com. . 1 2 3 4 {minimum}",
+                )
+            )
+        if ns:
+            reply.authority.append(dns.rrset.from_text(ns, 60, "IN", "NS", "ns.example.com."))
+        return reply
+
+    wire = Wire(monkeypatch, respond)
+    result = check()
+    assert result.status == status
+    assert not result.records and result.negative_ttl == negative_ttl
+    assert (result.error is None) == (status == QueryStatus.NODATA)
+    assert result.rcode == 0 and result.terminal_name == "example.com."
+    assert len(wire.calls) == 1
+    fields = result.model_dump(mode="json")
+    fields["negative_ttl"] = None if status == QueryStatus.NODATA else 60
+    with pytest.raises(ValidationError):
+        DNSQueryResult.model_validate(fields)
+
+
+def test_negative_ttl_caps_mixed_family_proof():
+    clock = Clock()
+    budget = Budget.start(120, clock)
+    access = DestinationAuthorizer(
+        DestinationDNS(ttl=90, negative_ttl=2), RESOLVER, allow_network=True
+    )
+    destination = Destination("example.com", "https", 443)
+    proof = access.authorize(destination, budget)
+    assert (proof.expires_at - proof.queried_at).total_seconds() == 2
+    clock.now = 2
+    with pytest.raises(TimeoutError):
+        access.dial(destination, proof, "8.8.8.8", lambda *_: pytest.fail("Expired"), budget)
+
+
+@pytest.mark.parametrize("negative_ttl", [0, None])
+def test_negative_family_with_no_usable_ttl_cannot_authorize(negative_ttl):
+    options = {"negative_ttl": negative_ttl}
+    if negative_ttl is None:
+        options["v6"] = QueryStatus.INCONCLUSIVE
+    adapter = DestinationDNS(**options)
+    access = DestinationAuthorizer(adapter, RESOLVER, allow_network=True)
+    with pytest.raises(ValueError):
+        access.authorize(Destination("example.com", "https", 443), Budget.start(60))
+
+
+@pytest.mark.parametrize("negative", ["duplicate", "conflict", "contradictory_referral"])
+def test_negative_authority_handles_repeated_soa_and_conflicts(monkeypatch, negative):
+    def respond(q, _protocol):
+        reply = dns.message.make_response(q)
+        if negative == "contradictory_referral":
+            reply.set_rcode(dns.rcode.NXDOMAIN)
+            reply.authority.append(
+                dns.rrset.from_text("example.com.", 10, "IN", "NS", "ns.example.com.")
+            )
+        else:
+            for index, ttl in enumerate((60, 9)):
+                serial = index if negative == "conflict" else 1
+                reply.authority.append(
+                    dns.rrset.from_text(
+                        "example.com.", ttl, "IN", "SOA", f"ns.example.com. . {serial} 2 3 4 15"
+                    )
+                )
+        return reply
+
+    Wire(monkeypatch, respond)
+    result = check()
+    assert result.status == (
+        QueryStatus.NODATA if negative == "duplicate" else QueryStatus.MALFORMED
+    )
+    assert result.negative_ttl == (9 if negative == "duplicate" else None)

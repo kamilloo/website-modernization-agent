@@ -29,6 +29,7 @@ from dns.rrset import RRset
 from ..models.common import UtcDatetime
 from ..models.dns import (
     COMPLETED,
+    INCOMPLETE_NEGATIVE,
     AddressData,
     CAAData,
     DNSQueryResult,
@@ -54,6 +55,9 @@ from .policy import (
 )
 
 _MESSAGES = {
+    QueryStatus.REFERRAL: "The recursive resolver returned a delegation referral.",
+    QueryStatus.INCONCLUSIVE: "No applicable negative SOA accompanied the empty answer.",
+    QueryStatus.ADAPTER_ERROR: "The DNS adapter could not complete this query.",
     QueryStatus.SERVFAIL: "The recursive resolver reported a server failure.",
     QueryStatus.REFUSED: "The recursive resolver refused the question.",
     QueryStatus.TIMEOUT: "The DNS query deadline expired.",
@@ -83,7 +87,8 @@ class Question:
         records: tuple[DNSRecord, ...] = (),
         chain: tuple[str, ...] = (),
         terminal: str | None = None,
-        negative_soa: bool = False,
+        negative_ttl: int | None = None,
+        observed_at: UtcDatetime | None = None,
     ) -> DNSQueryResult:
         return DNSQueryResult(
             query_id=self.query_id,
@@ -98,7 +103,8 @@ class Question:
             cname_chain=chain,
             terminal_name=terminal,
             truncated=status == QueryStatus.LIMIT,
-            negative_soa=negative_soa,
+            negative_ttl=negative_ttl,
+            observed_at=observed_at,
             error=None
             if status in COMPLETED
             else ToolError(
@@ -110,6 +116,8 @@ class Question:
                     QueryStatus.TIMEOUT,
                     QueryStatus.TRANSPORT_ERROR,
                     QueryStatus.SKIPPED,
+                    QueryStatus.REFERRAL,
+                    QueryStatus.INCONCLUSIVE,
                 },
             ),
         )
@@ -191,6 +199,9 @@ def _answers(
             raise ValueError("Unexpected DNS answer set.")
         collected = rrsets.setdefault(key, RRset(rrset.name, rrset.rdclass, rrset.rdtype))
         for item in rrset:
+            # RRset.add replaces singleton data. Detect a conflicting wire RR first.
+            if rrtype == RecordType.CNAME and collected and item not in collected:
+                raise ValueError("Conflicting CNAME targets.")
             collected.add(item, rrset.ttl)
 
     chain: list[str] = []
@@ -220,7 +231,11 @@ def _answers(
         )
         owner = target
 
-    terminal = rrsets.pop((owner, question.qtype), None)
+    # For a direct CNAME question, the requested data is at the original owner.
+    # Validate any supplied additional hops without looking for terminal data.
+    terminal = (
+        None if question.qtype == RecordType.CNAME else rrsets.pop((owner, question.qtype), None)
+    )
     if rrsets:
         raise ValueError("Unrelated DNS answer owner.")
     limited = False
@@ -242,6 +257,33 @@ def _answers(
                 )
             )
     return tuple(records), tuple(chain), limited
+
+
+def _negative_authority(response: dns.message.Message, terminal: str) -> tuple[int | None, bool]:
+    """Return a cacheable negative TTL or an applicable delegation indicator."""
+    name = dns.name.from_text(terminal)
+    soa_depth = ns_depth = -1
+    ttl: int | None = None
+    soa: SOA | None = None
+    for rrset in response.authority:
+        if rrset.rdclass != dns.rdataclass.IN or not name.is_subdomain(rrset.name):
+            continue
+        depth = len(rrset.name.labels)
+        if rrset.rdtype == dns.rdatatype.NS and rrset:
+            ns_depth = max(ns_depth, depth)
+        if rrset.rdtype == dns.rdatatype.SOA and depth >= soa_depth:
+            record = next(iter(rrset), None)
+            if len(rrset) != 1 or not isinstance(record, SOA):
+                raise ValueError("Malformed negative SOA.")
+            if depth == soa_depth and record != soa:
+                raise ValueError("Conflicting negative SOA records.")
+            soa = record
+            lifetime = min(rrset.ttl, record.minimum)
+            ttl = lifetime if depth > soa_depth or ttl is None else min(ttl, lifetime)
+            soa_depth = depth
+    if ns_depth > soa_depth:
+        return None, True
+    return ttl, False
 
 
 def _verify(question: dns.message.Message, response: dns.message.Message) -> None:
@@ -337,31 +379,41 @@ class DnspythonResolver:
         records: tuple[DNSRecord, ...] = ()
         chain: tuple[str, ...] = ()
         terminal = None
+        negative_ttl = None
+        observed_at = None
         try:
             response = _exchange(request, resolver, budget, tcp=False)
             _verify(request, response)
             rcode = response.rcode()
+            observed_at = max(queried_at, datetime.now(UTC))
             if response.flags & dns.flags.TC:
                 response = _exchange(request, resolver, budget, tcp=True)
                 _verify(request, response)
                 rcode = response.rcode()
+                observed_at = max(queried_at, datetime.now(UTC))
                 if response.flags & dns.flags.TC:
                     raise _LimitExceeded
             budget.require_remaining()
             if rcode in (dns.rcode.NOERROR, dns.rcode.NXDOMAIN):
-                records, chain, limited = _answers(
-                    response, question, max(queried_at, datetime.now(UTC))
-                )
+                records, chain, limited = _answers(response, question, observed_at)
                 terminal = chain[-1] if chain else question.qname
                 if rcode == dns.rcode.NXDOMAIN:
-                    if any(record.rrtype != RecordType.CNAME for record in records):
+                    if any(record.rrtype != RecordType.CNAME for record in records) or limited:
                         raise ValueError("NXDOMAIN response contains requested data.")
+                    negative_ttl, referral = _negative_authority(response, terminal)
+                    if referral:
+                        raise ValueError("NXDOMAIN response contains a contradictory referral.")
                     status = QueryStatus.NXDOMAIN
-                else:
-                    found = any(record.rrtype == question.qtype for record in records)
-                    status = QueryStatus.ANSWER if found else QueryStatus.NODATA
-                if limited:
+                elif limited:
                     status = QueryStatus.LIMIT
+                elif any(record.rrtype == question.qtype for record in records):
+                    status = QueryStatus.ANSWER
+                else:
+                    negative_ttl, referral = _negative_authority(response, terminal)
+                    if negative_ttl is not None:
+                        status = QueryStatus.NODATA
+                    else:
+                        status = QueryStatus.REFERRAL if referral else QueryStatus.INCONCLUSIVE
             else:
                 status = {
                     dns.rcode.SERVFAIL: QueryStatus.SERVFAIL,
@@ -376,19 +428,8 @@ class DnspythonResolver:
             status = QueryStatus.MALFORMED
         except (OSError, EOFError):
             status = QueryStatus.TRANSPORT_ERROR
-        if status not in COMPLETED and status != QueryStatus.LIMIT:
-            records, chain, terminal = (), (), None
-        negative_soa = False
-        if status in {QueryStatus.NODATA, QueryStatus.NXDOMAIN} and terminal is not None:
-            terminal_dns = dns.name.from_text(terminal)
-            negative_soa = any(
-                rrset.rdclass == dns.rdataclass.IN
-                and rrset.rdtype == dns.rdatatype.SOA
-                and len(rrset) == 1
-                and isinstance(next(iter(rrset)), SOA)
-                and terminal_dns.is_subdomain(rrset.name)
-                for rrset in response.authority
-            )
+        if status not in COMPLETED | INCOMPLETE_NEGATIVE | {QueryStatus.LIMIT}:
+            records, chain, terminal, negative_ttl = (), (), None, None
         return question.outcome(
             resolver,
             status,
@@ -398,5 +439,6 @@ class DnspythonResolver:
             records=records,
             chain=chain,
             terminal=terminal,
-            negative_soa=negative_soa,
+            negative_ttl=negative_ttl,
+            observed_at=observed_at,
         )

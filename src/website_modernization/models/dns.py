@@ -80,6 +80,9 @@ class QueryStatus(StrEnum):
     ANSWER = "answer"
     NODATA = "nodata"
     NXDOMAIN = "nxdomain"
+    REFERRAL = "referral"
+    INCONCLUSIVE = "inconclusive"
+    ADAPTER_ERROR = "adapter_error"
     SERVFAIL = "servfail"
     REFUSED = "refused"
     TIMEOUT = "timeout"
@@ -91,6 +94,7 @@ class QueryStatus(StrEnum):
     BLOCKED = "blocked"
 
 
+INCOMPLETE_NEGATIVE = frozenset({QueryStatus.REFERRAL, QueryStatus.INCONCLUSIVE})
 COMPLETED = frozenset({QueryStatus.ANSWER, QueryStatus.NODATA, QueryStatus.NXDOMAIN})
 
 
@@ -212,12 +216,13 @@ class DNSQueryResult(_DNSModel):
     status: QueryStatus
     rcode: Annotated[int, Field(strict=True, ge=0, le=4095)] | None = None
     queried_at: UtcDatetime | None = None
+    observed_at: UtcDatetime | None = None
     duration_ms: Annotated[int, Field(strict=True, ge=0)]
     resolver: ResolverConfig
     records: Annotated[tuple[DNSRecord, ...], Field(max_length=MAX_QUERY_RECORDS)] = ()
     cname_chain: Annotated[tuple[DNSName, ...], Field(max_length=MAX_ALIASES)] = ()
     terminal_name: DNSName | None = None
-    negative_soa: StrictBool = False
+    negative_ttl: UInt32 | None = None
     truncated: StrictBool = False
     error: ToolError | None = None
 
@@ -225,9 +230,13 @@ class DNSQueryResult(_DNSModel):
     def check_outcome(self) -> Self:
         completed = self.status in COMPLETED
         unattempted = self.status in {QueryStatus.SKIPPED, QueryStatus.BLOCKED}
+        negative = self.status in {QueryStatus.NODATA, QueryStatus.NXDOMAIN}
+        response_data = completed or self.status in INCOMPLETE_NEGATIVE
         expected_rcode = {
             QueryStatus.ANSWER: 0,
             QueryStatus.NODATA: 0,
+            QueryStatus.REFERRAL: 0,
+            QueryStatus.INCONCLUSIVE: 0,
             QueryStatus.NXDOMAIN: 3,
             QueryStatus.SERVFAIL: 2,
             QueryStatus.REFUSED: 5,
@@ -239,11 +248,18 @@ class DNSQueryResult(_DNSModel):
             or ((self.queried_at is None) != unattempted)
             or (unattempted and self.duration_ms != 0)
             or ((self.error is None) != completed)
-            or (self.negative_soa and self.status not in {QueryStatus.NODATA, QueryStatus.NXDOMAIN})
+            or (self.negative_ttl is not None and not negative)
+            or (self.status == QueryStatus.NODATA and self.negative_ttl is None)
+            or (self.rcode is not None and self.observed_at is None)
+            or (response_data and self.observed_at is None)
+            or (
+                self.observed_at is not None
+                and (self.queried_at is None or self.observed_at < self.queried_at)
+            )
             or (self.truncated != (self.status == QueryStatus.LIMIT))
-            or (self.terminal_name is None and (completed or self.records or self.cname_chain))
-            or (self.terminal_name is not None and not (completed or self.truncated))
-            or (self.records and not (completed or self.truncated))
+            or (self.terminal_name is None and (response_data or self.records or self.cname_chain))
+            or (self.terminal_name is not None and not (response_data or self.truncated))
+            or (self.records and not (response_data or self.truncated))
         ):
             raise ValueError("DNS query fields contradict its outcome.")
         names = (self.qname, *self.cname_chain)
@@ -257,7 +273,7 @@ class DNSQueryResult(_DNSModel):
             if (
                 record.query_id != self.query_id
                 or self.queried_at is None
-                or record.observed_at < self.queried_at
+                or record.observed_at != self.observed_at
             ):
                 raise ValueError("DNS record provenance disagrees with its query.")
             if record.rrtype == RecordType.CNAME and isinstance(record.payload, NameData):
@@ -272,7 +288,7 @@ class DNSQueryResult(_DNSModel):
         if aliases != dict(zip(names[:-1], names[1:], strict=True)):
             raise ValueError("DNS alias records disagree with their chain.")
         if (self.status == QueryStatus.ANSWER and not found_requested) or (
-            self.status in {QueryStatus.NODATA, QueryStatus.NXDOMAIN}
+            (negative or self.status in INCOMPLETE_NEGATIVE)
             and found_requested
             and not (self.status == QueryStatus.NXDOMAIN and self.qtype == RecordType.CNAME)
         ):

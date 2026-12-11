@@ -58,9 +58,9 @@ Test IDs below refer to the [M04 catalogue](../planning/milestones/M04-dns-netwo
 
 - The resolver is canonical numeric global unicast on port 53. Tests inspect the actual destination passed to the UDP send and TCP connect operations. dnspython checks UDP reply source. T02 verifies reply ID, QR, opcode and the complete question including class/type before using it. TCP uses the same endpoint after a verified truncated UDP response and shares its sub-deadline.
 - The total monotonic budget includes T01 and is 60 seconds by default, with a 120-second maximum. Each query has up to five seconds shared across operations. A plan uses at most 12 sequential queries and each query uses at most one UDP exchange and one TCP fallback. TCP connect and each blocking read/write use the monotonic remaining time. Process launch, parsing and cleanup have finite work bounds but no hard real-time guarantee.
-- The wire limit is 65,535 bytes per message. The answer limit is 128 RRs per query, the TXT limit is 4,096 content bytes per RR and the alias depth limit is eight. T02 retains at most 512 records and reserves 1.5 MiB of the 2 MiB serialized artifact limit for record JSON. If an aggregate retention limit would be exceeded, the affected query is marked limited and earlier observations are retained. The parser retains individually usable TXT records when other TXT records exceed their bounds. Invalid or unverified owner chains are discarded.
+- The wire limit is 65,535 bytes per message. The answer limit is 128 RRs per query, the TXT limit is 4,096 content bytes per RR and the alias depth limit is eight. T02 retains at most 512 records and enforces the full 2 MiB serialized ToolResult limit inside T02, including the envelope, metadata, evidence and output newline. On overflow, the newest affected record-bearing query is marked limited and earlier observations are retained. The final artifact is rebuilt with consistent counts and evidence references. The parser retains individually usable TXT records when other TXT records exceed their bounds. Invalid or unverified owner chains are discarded.
 - Address policy combines explicit special-use exclusions with `ipaddress` checks. It excludes Python 3.12 edge cases in `192.0.0.0/24`, shared IPv4 space, Azure's platform VIP, IPv6 allocations outside `2000::/3`, transition ranges and reserved/documentation space. Strict canonical text is required at resolver and dial boundaries. The classifier cannot prove Internet routing or prevent operator-controlled interception.
-- The proof issuer requires both address families to agree on the alias chain, at least one approved address, and a negative SOA for an absent family. Mixed answers fail closed. Alias names are independently validated. Maximum proof life is the shortest positive address/alias TTL, capped at 60 seconds from resolution start and further bounded by the request deadline. TTL zero is refused. Proofs are issued and consumed in-process, bound to host/scheme/port and one dial attempt. The actual peer must equal the selected numeric address and port before the connection is returned.
+- The proof issuer requires both address families to agree on the alias chain, at least one approved address, and SOA-backed NODATA with a usable negative TTL for an absent family. Mixed answers fail closed. Alias names are independently validated. Maximum proof life is the shortest address, alias or applicable negative TTL, capped at 60 seconds from resolution start and further bounded by the request deadline. TTL zero is refused. Proofs are issued and consumed in-process, bound to host/scheme/port and one dial attempt. The actual peer must equal the selected numeric address and port before the connection is returned.
 - T02 contacts the configured resolver only. Recursive DNS is an observation from that operator-approved endpoint. Plain DNS here provides no cryptographic response authentication or DNSSEC validation. Actual production HTTP/TLS transport integration, Host/SNI, certificate verification and redirects are mandatory M05 work. The validated primitives do not establish end-to-end SSRF protection.
 
 ## Quality gates and synthetic results
@@ -71,7 +71,7 @@ Baseline ran from a clean archive of the verified main commit using the existing
 | --- | --- |
 | Locked environment synchronization | Passed with the local cache and offline mode. |
 | Ruff formatting and lint, strict mypy | Passed. 37 files formatted and 25 source files checked by mypy. |
-| Complete pytest with coverage | 340 passed in 26.67 s, including all 218 regressions and 122 M04 cases. Statement coverage 1461/1498 (98%). |
+| Complete pytest with coverage | 382 passed in 31.66 s, including all 218 regressions and 164 M04 cases. Statement coverage 1586/1626 (98%). |
 | Editable CLI smoke | S01 and T01 passed. DNS help and guarded no-opt-in exit 3 passed. |
 | Isolated installed wheel | Wheel built and installed with hash-checked runtime dependencies. S01 count checks and T01 offline first use passed. The T02 fixture ran from outside the source tree with the socket guard. |
 | GitHub Actions | See the draft pull request's Checks tab and handover for the run on the submitted revision. CI repeats locked gates, CLI smoke and wheel verification. |
@@ -81,8 +81,23 @@ The full synthetic successful and partial ToolResults are in [m04-dns-examples.j
 | ToolResult status | Exit | Planned | Completed | Representative observation |
 | --- | --- | --- | --- | --- |
 | success | 0 | 12 | 12 | `example.com. A` retains two observations, including documentation address `192.0.2.10` with prohibited policy disposition. |
-| partial | 3 | 12 | 10 | Both AAAA questions return REFUSED with RCODE 5; other observations are retained and inventory is incomplete. |
+| partial | 3 | 12 | 10 | The AAAA replies contain a referral and an inconclusive empty NOERROR. Neither counts as completed. Both preserve RCODE 0 and keep address observations unknown. |
 | timeout | 1 | 12 | 0 | All adapter calls time out and RCODE remains unknown. |
 | failed | 1 | 12 | 0 | All adapter calls fail with a structured transport error. |
 
 The fixtures make no live DNS queries, direct target connections, HTTP/TLS/registration requests, DNS modifications or AI calls. Batch orchestration, qualification and Track B remain outside scope. CR-M03-005 remains deferred to M07 for the PSL subprocess benchmark. CR-M03-006 remains deferred to M08 for the controlled PSL freshness/update procedure.
+
+
+## Independent review corrections
+
+| Finding | Disposition and evidence |
+| --- | --- |
+| CR-M04-001 | Direct CNAME questions complete on an alias at the queried owner. Additional hops retain validated records and the last observed target, with no follow-up resolution. An explicit alias-target NXDOMAIN applies to that target. The wire tests cover direct and multi-hop responses, contradictory singleton data, ownership and record/terminal consistency. |
+| CR-M04-002 | NOERROR with no requested data completes as NODATA only with an applicable SOA. Referrals and inconclusive empty replies are structured incomplete outcomes and preserve known RCODEs and usable aliases. Wire and inventory tests verify negative authority, counts and unknown evidence. |
+| CR-M04-003 | Preflight, per-query adapters, evidence, and artifact construction use fixed diagnostics. Query failures leave other queries eligible. Available observations survive evidence failures and transient result construction faults. If the artifact still cannot be constructed, T02 returns a minimal structured failure. Fault injection covers these boundaries, privacy and interruption/cancellation propagation. |
+| CR-M04-004 | The negative TTL is the smaller of the applicable SOA RR TTL and SOA MINIMUM. Mixed-family proofs use the shortest relevant lifetime, including address, alias and negative observations. Tests cover a two-second expiry, absent or zero lifetime, and the existing pinning, one-use and peer checks. |
+| CR-M04-005 | T02 checks the complete serialized ToolResult including the newline. A near-limit fixture combines 2 MiB of record pressure with long DNS names, eight aliases, metadata and evidence. It verifies retention of earlier observations, bounded output and rebuilt counts and references. |
+| CR-M04-006 | Query start and verified response time are separate. Records use the response time. Absent reply timestamps remain null. DNS evidence uses the response time when available. |
+| CR-M04-007 | Plain DNS remains unauthenticated and unencrypted, without DNSSEC validation. |
+| CR-M04-008 | Controlled review and updating of the IP policy is deferred to release preparation. |
+| CR-M04-009 | Real HTTP/TLS transport integration, Host/SNI, certificate trust and redirect enforcement remain mandatory M05 work. |

@@ -1,5 +1,6 @@
 import argparse
 import sys
+from concurrent.futures import CancelledError
 from importlib.metadata import version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -105,8 +106,14 @@ def _run_dns(
     except ValidationError:
         print("Invalid DNS request.", file=sys.stderr)
         return 2
-    result = checker.execute(request)
-    document = result.model_dump_json()
+    try:
+        result = checker.execute(request)
+        document = result.model_dump_json()
+    except CancelledError:
+        raise
+    except Exception:
+        print("DNS check failed: could not construct the result.", file=sys.stderr)
+        return 1
     try:
         if len(document.encode("utf-8")) + 1 > MAX_OUTPUT:
             raise OSError("DNS output limit exceeded.")

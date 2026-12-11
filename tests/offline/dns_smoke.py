@@ -41,6 +41,7 @@ class SyntheticDNS:
                 now,
                 0,
                 rcode=3,
+                observed_at=now,
                 terminal=question.qname,
             )
         if question.qtype == RecordType.A and question.qname == "example.com.":
@@ -62,16 +63,32 @@ class SyntheticDNS:
                 0,
                 records=records,
                 rcode=0,
+                observed_at=now,
                 terminal=question.qname,
             )
         if question.qtype == RecordType.AAAA and self.mode == "partial":
-            return question.outcome(resolver, QueryStatus.REFUSED, now, 0, rcode=5)
+            status = (
+                QueryStatus.REFERRAL
+                if question.qname == "example.com."
+                else QueryStatus.INCONCLUSIVE
+            )
+            return question.outcome(
+                resolver,
+                status,
+                now,
+                0,
+                rcode=0,
+                observed_at=now,
+                terminal=question.qname,
+            )
         return question.outcome(
             resolver,
             QueryStatus.NODATA,
             now,
             0,
+            negative_ttl=60,
             rcode=0,
+            observed_at=now,
             terminal=question.qname,
         )
 

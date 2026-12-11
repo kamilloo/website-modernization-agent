@@ -106,7 +106,7 @@ uv run --locked wma dns example.com --resolver "$APPROVED_RESOLVER_IP" --allow-n
 
 Set `APPROVED_RESOLVER_IP` to the canonical numeric address of a globally routable recursive resolver you operate or explicitly approve. The second command sends DNS queries to that resolver on port 53. `python -m website_modernization dns` supports the same arguments. T02 runs T01 offline first and uses the resulting canonical hostname to build a fixed query plan. T02 contacts the configured resolver only. Each query has up to five seconds, including any TCP fallback, within the default 60-second total budget. Set `--timeout` to a positive number of seconds up to 120.
 
-With `--output`, the CLI writes private JSON atomically and prints status, counts and the output path. Without it, stdout is the full private ToolResult JSON, including retained DNS records. Keep either artifact private. NOERROR with no matching data and explicit NXDOMAIN are complete observations from the configured resolver. Failed, skipped and limited queries leave the inventory incomplete.
+With `--output`, the CLI writes private JSON atomically and prints status, counts and the output path. Without it, stdout is the full private ToolResult JSON, including retained DNS records. Keep either artifact private. An applicable negative SOA is required to complete an empty NOERROR reply as NODATA. Referrals and inconclusive empty replies leave the inventory incomplete. Explicit NXDOMAIN records a negative observation from the configured resolver.
 
 | Exit code | DNS command outcome |
 | --- | --- |
