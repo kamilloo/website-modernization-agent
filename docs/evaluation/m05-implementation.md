@@ -1,6 +1,6 @@
 # M05 implementation evaluation
 
-Status — implementation for independent technical review and human acceptance. CR-M04-009 remains open.
+Status — accepted and merged 2026-12-11. See [final acceptance](m05-acceptance.md). CR-M04-009 closed within verified M05 scope.
 
 ## Baseline and scope
 
@@ -73,7 +73,7 @@ The JSONL examples contain synthetic ToolResults generated from the installed wh
 - HTTP keeps at most 2 MiB of identity-encoded HTML per final response and 12 MiB for the serialized result including the final newline. Header names are allowlisted and free-form server and technology header values are redacted. Redirect queries are refused. URL hashes support correlation within an execution and are unsuitable as anonymization. HTML may contain private data and remains untrusted.
 - T04 limits DER input to 128 KiB, individual fields to 4 KiB, retained DNS SANs to 256 and 64 KiB in total, and serialized output to 1 MiB. Other SAN types are counted and omitted. Accepted chain and hostname fields on verified success reflect the combined OpenSSL verification. There is no independent revocation, AIA, protocol enumeration or registration expiry assessment. Date observations describe the certificate in its own session.
 - The socket fixture exercises production control flow, passes synthetic response bytes to the actual h11 parser and uses real OpenSSL handshakes and application writes over in-memory BIOs. It replaces OS I/O and certificate trust input for synthetic CAs. Live TCP, DNS, customer sites, and every OS/network topology were outside this verification. Plain HTTP and DNS, operators' trust and the OS routing environment remain part of the threat model.
-- CR-M03-005 PSL benchmark (M07), CR-M03-006 controlled PSL updates (M08), CR-M04-007 plain DNS limitation and CR-M04-008 IP policy maintenance (M08) retain their existing dispositions. CR-M04-009 awaits independent technical review and human acceptance.
+- CR-M03-005 PSL benchmark (M07), CR-M03-006 controlled PSL updates (M08), CR-M04-007 plain DNS limitation and CR-M04-008 IP policy maintenance (M08) retain their existing dispositions. CR-M04-009 subsequently closed within verified M05 scope.
 - M05 covers the HTTP/TLS observations above. T05/T06, crawling, authenticated requests, vulnerability scanning, DNS modifications, AI, batch orchestration, qualification, Track B and V0.1 release remain outside the implementation.
 
 ## Independent review correction
@@ -96,4 +96,6 @@ Reviewed revision a2209e98a1dc900131319e07fdd32590e2de6b3f on draft PR #4. The r
 
 Correction verification — 535 tests passed locally in 88.49 seconds, including the 489 reviewed scenarios and 46 new cases. Statement coverage was 2,775 of 2,903 (96%). Locked sync, Ruff, strict mypy, source CLI smoke, hash-checked wheel installation and guarded installed-wheel smoke passed. The locally built correction wheel SHA-256 was `aa9d1fc5534b2526a6dcfe96efee8ba7423ad584104d1d60833d709daf9d6e74`. The lockfile and dependency selections are unchanged. Six examples were regenerated through the installed wheel. [Synthetic ToolResults](m05-web-examples.jsonl) · [Draft PR and correction CI](https://github.com/kamilloo/website-modernization-agent/pull/4).
 
-CR-M04-009 remains open pending independent review and human acceptance. CR-M03-005, CR-M03-006, CR-M04-007 and CR-M04-008 retain their recorded dispositions.
+CR-M04-009 closed on 2026-12-11 within verified M05 production transport-path scope (synthetic socket boundary, real h11 parsing and OpenSSL memory-BIO handshakes). Not universal SSRF certification or live network verification. Registry-specific endpoint and redirect policy remains mandatory M06. CR-M03-005, CR-M03-006, CR-M04-007 and CR-M04-008 retain their recorded dispositions.
+## Final acceptance
+[Final review, exact accepted revision, verified merge and remaining findings](m05-acceptance.md). 535 tests and 2776/2903 statements in correction CI; no independent live test.

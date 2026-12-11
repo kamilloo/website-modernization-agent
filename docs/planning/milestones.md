@@ -1,6 +1,6 @@
 # Milestones
 
-M01–M04 complete. M05–M12 planned; M05 next.
+M01–M05 complete. M06–M12 planned; M06 next.
 
 | ID | Deliverable | Exit gate |
 |---|---|---|
@@ -8,7 +8,7 @@ M01–M04 complete. M05–M12 planned; M05 next.
 | M02 (complete) | Shared contracts and manual importer | Typed models and group fixtures |
 | M03 (complete) | T01 | Offline domain validation tests |
 | M04 (complete) | T02 + safe network foundation | DNS and security fixtures |
-| M05 | T03/T04 | Bounded HTTP/TLS evidence and mandatory actual transport security integration (CR-M04-009) |
+| M05 (complete) | T03/T04 | Bounded HTTP/TLS evidence and mandatory actual transport security integration (CR-M04-009) |
 | M06 | T05/T06 | Registry adapter and detector evaluation |
 | M07 | Sequential UC-001 | Individual audit + candidate + batch |
 | M08 | V0.1 validation | CI, manual comparison, release review |
@@ -44,12 +44,27 @@ Cross-platform testing remains non-blocking before wider distribution; M04 safe 
 | CR-M03-006 | Open M08 | Controlled PSL freshness/update procedure, pinned provenance and regression tests; no runtime downloads. |
 | CR-M04-007 | Documented limitation | Plain DNS lacks cryptographic authentication/encryption and DNSSEC validation. |
 | CR-M04-008 | Open M08 | Controlled special-purpose IP policy maintenance and regression verification before V0.1. |
-| CR-M04-009 | Mandatory M05 | Actual HTTP/TLS transport integration and verification. |
+| CR-M04-009 | Closed within verified M05 scope | Actual HTTP/TLS transport integration verified; registry policy M06. |
 
 Cross-platform testing remains non-blocking before wider distribution (Linux tested).
 
-## Mandatory M05 security integration — CR-M04-009 (open)
+## Mandatory M05 security integration — CR-M04-009 (accepted within M05 scope)
 Before arbitrary target connections, actual HTTP/TLS transport must enforce fresh trusted resolution for each connection and redirect (including same host), numeric-only pinning without implicit hostname re-resolution, proof expiry/single use, fail-closed private/non-global/mixed/incomplete answers, actual peer IP/port checks before application data, original Host/SNI, certificate hostname/trust verification, no proxy/environment/OS fallback, bounded HTTP/S ports 80/443, deadlines, max 5 redirects and 2 MiB decoded body, sanitized artifacts and adversarial offline tests. Isolated unverified certificate diagnostics must not send application data or weaken normal trust. M04 synthetic peer tests are not integrated SSRF protection. M06 registry transport policy remains separate.
 
 ## M05 preparation
-[M05 specification](milestones/M05-http-tls.md) · [Codex task](../tasks/M05-codex-task.md). Prepared, implementation pending. CR-M04-009 mandatory and open; CR-M03-005/006 and CR-M04-007/008 retained. M06 next only after acceptance.
+[M05 specification](milestones/M05-http-tls.md) · [Codex task](../tasks/M05-codex-task.md). Completed 2026-12-11. [Acceptance](../evaluation/m05-acceptance.md). CR-M04-009 closed within verified M05 scope; M06 next.
+CR-M04-009 closed on 2026-12-11 within verified M05 production transport-path scope (synthetic socket boundary, real h11 parsing and OpenSSL memory-BIO handshakes). Not universal SSRF certification or live network verification. Registry-specific endpoint and redirect policy remains mandatory M06.
+
+## Outstanding findings and limitations after M05
+| ID | Status / gate | Work |
+|---|---|---|
+| CR-M03-005 | Open M07 | Benchmark PSL subprocess overhead. |
+| CR-M03-006 | Open M08 | Controlled PSL freshness/update procedure; pinned provenance and offline regression tests. |
+| CR-M04-007 | Documented | Plain DNS lacks cryptographic authentication/encryption and DNSSEC validation. |
+| CR-M04-008 | Open M08 | Controlled special-purpose IP policy maintenance. |
+| CR-M04-009 | Closed within M05 scope | Actual transport path verified with synthetic I/O; no universal SSRF guarantee. M06 registry-specific policy remains mandatory. |
+| CR-M05-005 | Accepted design; M06 constraint | Server and X-Powered-By values redacted; presence only. T06 must not infer product/version from redaction or compensate with uncontrolled requests. Curated vocabulary requires later privacy review. |
+| CR-M05-009 | Documented / future improvement | Identity-only HTTP capture; bounded incremental decompression requires separate review. |
+| CR-M05-010 | Documented | Chain/trust/hostname acceptance under configured OpenSSL policy, not exhaustive independent chain or revocation verification. |
+| CR-M05-011 | Open M08 | Controlled permitted live TCP/DNS/site evaluation. |
+Cross-platform verification remains open before wider distribution; Linux tested. No V0.1 release yet.

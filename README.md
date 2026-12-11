@@ -3,7 +3,7 @@ Website Modernization Intelligence Platform
 
 Evidence-based decision support for Polish SME website modernization. The system investigates; the consultant recommends; the owner decides.
 
-**Status** — M01–M04 completed. M04 (T02 DNS Checker and safe network foundation) accepted and merged on 2026-12-11; M05 (T03 HTTP / T04 TLS with transport security integration) is pending independent review and human acceptance. Live evaluation and V0.1 release remain pending. [M02 acceptance](docs/evaluation/m02-acceptance.md) · [M03 acceptance](docs/evaluation/m03-acceptance.md) · [M04 acceptance](docs/evaluation/m04-acceptance.md).
+**Status** — M01–M05 completed. M05 (T03 HTTP / T04 TLS and secure transport) accepted and merged on 2026-12-11; M06 (T05 registration / T06 offline technology detection) is next. Live evaluation and V0.1 release remain pending. [M02 acceptance](docs/evaluation/m02-acceptance.md) · [M03 acceptance](docs/evaluation/m03-acceptance.md) · [M04 acceptance](docs/evaluation/m04-acceptance.md) · [M05 acceptance](docs/evaluation/m05-acceptance.md).
 
 ## Documentation
 - [Project baseline](docs/baseline/project-baseline-v0.1.md)
@@ -133,4 +133,4 @@ Replace `RESOLVER_IP` with the numeric address of your operator-configured recur
 
 HTTP starts at the roots of the apex and www hosts or stays on an explicit subdomain. It observes HTTP/1.1 status and redirects and captures up to 2 MiB of identity-encoded HTML per final response. JSON may contain untrusted HTML or certificate data. Keep it private and treat artifact bytes as data. TLS verifies the original hostname against the pinned CA bundle, then gathers certificate and negotiation details. After certificate-verification failure, a separate diagnostic connection can observe the leaf certificate without sending application data. Use `--no-diagnostic` to skip that connection.
 
-[Implementation and verification](docs/evaluation/m05-implementation.md) · [Synthetic results](docs/evaluation/m05-web-examples.jsonl) · [Transport specification](docs/specifications/http-tls-transport.md) · [CLI specification](docs/specifications/cli-specification.md). CR-M04-009 remains open pending independent review and human acceptance.
+[Implementation and verification](docs/evaluation/m05-implementation.md) · [Synthetic results](docs/evaluation/m05-web-examples.jsonl) · [Transport specification](docs/specifications/http-tls-transport.md) · [CLI specification](docs/specifications/cli-specification.md). CR-M04-009 closed on 2026-12-11 within verified M05 production transport-path scope (synthetic socket boundary, real h11 parsing and OpenSSL memory-BIO handshakes). Not universal SSRF certification or live network verification. Registry-specific endpoint and redirect policy remains mandatory M06.

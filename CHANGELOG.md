@@ -42,3 +42,7 @@
 
 ## M05 preparation — 2026-12-11
 - Prepared T03/T04 specifications, actual transport security gate, typed contracts, CLI and 34 test scenarios, Codex task. No application changes, new dependency selection, live target checks or M05 acceptance yet.
+## M05 implementation accepted — 2026-12-11
+- PR #4 merged at decb3f1, accepted revision 7f01bd2; T03/T04 and actual secure transport accepted.
+- 535 tests, 96% statement coverage in correction CI. CR-M04-009 closed within verified M05 scope, not universal SSRF certification. Registry policy M06 remains mandatory.
+- CR-M05-001–004 and 006–008 closed; 005 accepted privacy decision, 009/010 documented limitations, 011 live evaluation M08. Earlier deferrals retained. M06 next; no V0.1 release.

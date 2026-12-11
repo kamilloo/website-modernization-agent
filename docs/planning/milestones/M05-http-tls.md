@@ -1,5 +1,5 @@
 # M05 — T03 HTTP Checker, T04 TLS Checker and secure transport integration
-Status: specification prepared, implementation pending, 2026-12-11. Track A V0.1. M01–M04 accepted. M06 registration and technology next. Polish market; English engineering CLI/docs.
+Status: COMPLETE — independently reviewed, human accepted and merged 2026-12-11. Track A V0.1. M01–M04 accepted. M06 registration and technology next. Polish market; English engineering CLI/docs.
 
 ## Scope
 FR-008/009, T03/T04 portions FR-003/016, NFR-001–011/013 as applicable. Mandatory CR-M04-009 actual transport gate. T01 preflight, M04 resolver and DestinationAuthorizer reused. Independently callable T03/T04; no dependency on previous T02 inventory or on T03 success for T04. No T05/T06, crawling, forms, authentication, vulnerability scanning, DNS changes, migration, batch, AI, customer data or Track B.
@@ -55,13 +55,29 @@ Specifications: [transport](../../specifications/http-tls-transport.md), [T03](.
 | M05-T34 | No hidden secondary requests (assets, AIA/OCSP, auth, redirect auto-follow, alternate address retries) |
 
 ## Acceptance
-- [ ] Dependency selections and transport feasibility demonstrated; exact versions, lock, licences and advisories recorded.
-- [ ] CR-M04-009 all mandatory controls demonstrated on production call path with adversarial offline tests.
-- [ ] T03 independent, typed bounded HTTP observations and private reusable HTML artifacts.
-- [ ] T04 independent, verified handshake and isolated diagnostic observations, accurate expiry and unknowns.
-- [ ] Limits, redaction, cancellation, partial/failure isolation and resource cleanup verified.
-- [ ] CLI, model invariants and evidence provenance verified.
-- [ ] All M05-T01–T34 and 382 accepted regressions; installed wheel, Ruff, strict mypy and CI.
-- [ ] Independent review and human acceptance before merge; no V0.1 release.
+- [x] Dependency selections and transport feasibility demonstrated; exact versions, lock, licences and advisories recorded.
+- [x] CR-M04-009 all mandatory controls demonstrated on production call path with adversarial offline tests.
+- [x] T03 independent, typed bounded HTTP observations and private reusable HTML artifacts.
+- [x] T04 independent, verified handshake and isolated diagnostic observations, accurate expiry and unknowns.
+- [x] Limits, redaction, cancellation, partial/failure isolation and resource cleanup verified.
+- [x] CLI, model invariants and evidence provenance verified.
+- [x] All M05-T01–T34 and 382 accepted regressions; installed wheel, Ruff, strict mypy and CI.
+- [x] Independent review and human acceptance before merge; no V0.1 release.
 
-Proposed effort 8–16h including integration/security tests/review, unmeasured and overlapping earlier V0.1 estimate. If safe HTTPX integration cannot be demonstrated, stop and report alternative/ADR deviation rather than use unsafe defaults. Preserve CR-M03-005 M07, CR-M03-006 M08, CR-M04-007 limitation, CR-M04-008 M08 and open CR-M04-009 until acceptance.
+Proposed effort 8–16h including integration/security tests/review, unmeasured and overlapping earlier V0.1 estimate. If safe HTTPX integration cannot be demonstrated, stop and report alternative/ADR deviation rather than use unsafe defaults. Preserve CR-M03-005 M07, CR-M03-006 M08, CR-M04-007 limitation, CR-M04-008 M08 and preserve scoped CR-M04-009 closure.
+## Acceptance record
+[Final review and merge](../../evaluation/m05-acceptance.md). 535 tests, 2776/2903 statements (96%) in correction CI. All eight gates accepted; no independent local rerun. CR-M04-009 closed on 2026-12-11 within verified M05 production transport-path scope (synthetic socket boundary, real h11 parsing and OpenSSL memory-BIO handshakes). Not universal SSRF certification or live network verification. Registry-specific endpoint and redirect policy remains mandatory M06.
+
+## Outstanding findings and limitations after M05
+| ID | Status / gate | Work |
+|---|---|---|
+| CR-M03-005 | Open M07 | Benchmark PSL subprocess overhead. |
+| CR-M03-006 | Open M08 | Controlled PSL freshness/update procedure; pinned provenance and offline regression tests. |
+| CR-M04-007 | Documented | Plain DNS lacks cryptographic authentication/encryption and DNSSEC validation. |
+| CR-M04-008 | Open M08 | Controlled special-purpose IP policy maintenance. |
+| CR-M04-009 | Closed within M05 scope | Actual transport path verified with synthetic I/O; no universal SSRF guarantee. M06 registry-specific policy remains mandatory. |
+| CR-M05-005 | Accepted design; M06 constraint | Server and X-Powered-By values redacted; presence only. T06 must not infer product/version from redaction or compensate with uncontrolled requests. Curated vocabulary requires later privacy review. |
+| CR-M05-009 | Documented / future improvement | Identity-only HTTP capture; bounded incremental decompression requires separate review. |
+| CR-M05-010 | Documented | Chain/trust/hostname acceptance under configured OpenSSL policy, not exhaustive independent chain or revocation verification. |
+| CR-M05-011 | Open M08 | Controlled permitted live TCP/DNS/site evaluation. |
+Cross-platform verification remains open before wider distribution; Linux tested. No V0.1 release yet.
