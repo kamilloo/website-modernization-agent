@@ -40,13 +40,23 @@ jobs:
           uv run --locked wma dns example.com --resolver 9.9.9.9 --output output/dns-blocked.json || code=$?
           test "$code" -eq 3
           python3 -c 'import json; from pathlib import Path; result = json.loads(Path("output/dns-blocked.json").read_text()); assert result["status"] == "blocked" and result["data"] is None'
+          for tool in http tls; do
+            uv run --locked wma "$tool" --help
+            code=0
+            uv run --locked wma "$tool" example.com --resolver 9.9.9.9 --output "output/$tool-blocked.json" || code=$?
+            test "$code" -eq 3
+            python3 -c 'import json, sys; from pathlib import Path; p = Path(sys.argv[1]); r = json.loads(p.read_text()); assert r["status"] == "blocked" and r["data"] is None and (p.stat().st_mode & 0o777) == 0o600' "output/$tool-blocked.json"
+          done
       - name: Build and install wheel
         run: |
           uv build --wheel --out-dir output/dist
           uv export --locked --no-dev --no-emit-project --output-file output/runtime.txt
           uv venv output/wheel-env
           uv pip sync --require-hashes --python output/wheel-env/bin/python output/runtime.txt
-          uv pip install --offline --no-deps --python output/wheel-env/bin/python output/dist/*.whl
+          wheel=$(realpath output/dist/*.whl)
+          sha=$(sha256sum "$wheel" | cut -d ' ' -f 1)
+          printf '%s --hash=sha256:%s\n' "$wheel" "$sha" > output/project-wheel.txt
+          uv pip install --offline --no-deps --require-hashes --python output/wheel-env/bin/python -r output/project-wheel.txt
       - name: Verify installed wheel
         env:
           PYTHONPATH: ${{ github.workspace }}/tests/offline
@@ -64,3 +74,6 @@ jobs:
           python3 -c 'import json; from pathlib import Path; result = json.loads(Path("wheel-domain.json").read_text()); assert result["status"] == "success"; data = result["data"]; assert data["is_valid"] is True; assert (data["hostname"], data["registrable_domain"], data["normalized_url"]) == ("www.example.com", "example.com", "https://www.example.com/oferta")'
           wheel-env/bin/wma dns --help
           wheel-env/bin/python "$GITHUB_WORKSPACE/tests/offline/dns_smoke.py"
+          wheel-env/bin/wma http --help
+          wheel-env/bin/wma tls --help
+          wheel-env/bin/python "$GITHUB_WORKSPACE/tests/offline/web_smoke.py"

@@ -10,7 +10,9 @@ from pydantic import ValidationError
 
 from .models.dns import DNSRequest, DNSResult
 from .models.domain import ValidatedDomain
+from .models.http import MAX_HTTP_OUTPUT, HTTPRequest, HTTPResult
 from .models.import_result import ImportStatus
+from .models.tls import MAX_TLS_OUTPUT, TLSRequest, TLSResult
 from .models.tool import ToolRequest, ToolResult, ToolStatus
 from .network.policy import MAX_OUTPUT, ResolverConfig
 from .supply.base import WebsiteSource
@@ -23,11 +25,13 @@ from .tools.domain_validator import (
     POLICY_VERSION,
     DomainValidator,
 )
+from .tools.http_checker import HTTPChecker
+from .tools.tls_checker import TLSChecker
 
 
 class _ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> Never:
-        if self.prog in {"wma domain", "wma dns"}:
+        if self.prog in {"wma domain", "wma dns", "wma http", "wma tls"}:
             message = f"Invalid {self.prog.split()[-1]} arguments."
         super().error(message)
 
@@ -137,6 +141,66 @@ def _run_dns(
     return 3 if result.status in {ToolStatus.PARTIAL, ToolStatus.BLOCKED} else 1
 
 
+def _run_web(
+    command: str,
+    target: str,
+    resolver: str | None,
+    allow_network: bool,
+    timeout: float,
+    output_path: Path | None,
+    diagnostic: bool,
+) -> int:
+    try:
+        config = ResolverConfig(address=resolver) if resolver is not None else None
+        result: ToolResult[HTTPResult] | ToolResult[TLSResult]
+        if command == "http":
+            result = HTTPChecker().execute(
+                HTTPRequest(
+                    target=target, resolver=config, allow_network=allow_network, timeout=timeout
+                )
+            )
+        else:
+            result = TLSChecker().execute(
+                TLSRequest(
+                    target=target,
+                    resolver=config,
+                    allow_network=allow_network,
+                    timeout=timeout,
+                    diagnostic=diagnostic,
+                )
+            )
+    except ValidationError:
+        print(f"Invalid {command.upper()} request.", file=sys.stderr)
+        return 2
+    except CancelledError:
+        raise
+    except Exception:
+        print(f"{command.upper()} check failed.", file=sys.stderr)
+        return 1
+    try:
+        document = result.model_dump_json()
+        limit = MAX_HTTP_OUTPUT if command == "http" else MAX_TLS_OUTPUT
+        if len(document.encode("utf-8")) + 1 > limit:
+            raise OSError("Output limit exceeded.")
+        if output_path is None:
+            print(document)
+        else:
+            _persist_json(document, output_path)
+            if result.data is None:
+                print(result.status.value)
+            else:
+                print(
+                    f"{result.status.value}: completed={result.data.completed_count}/"
+                    f"{result.data.planned_count}"
+                )
+    except (OSError, RuntimeError, UnicodeError, ValueError):
+        print(f"{command.upper()} check failed: could not write the result.", file=sys.stderr)
+        return 1
+    if result.status == ToolStatus.SUCCESS:
+        return 0
+    return 3 if result.status in {ToolStatus.PARTIAL, ToolStatus.BLOCKED} else 1
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -161,12 +225,29 @@ def main(
     dns.add_argument("--allow-network", action="store_true")
     dns.add_argument("--timeout", type=float, default=60.0, metavar="SECONDS")
     dns.add_argument("--output", type=Path)
+    web = {}
+    for command, default in (("http", 60.0), ("tls", 30.0)):
+        sub = commands.add_parser(
+            command,
+            help=f"Observe {command.upper()} via an explicit resolver",
+            allow_abbrev=False,
+        )
+        web[command] = sub
+        sub.add_argument("target", metavar="TARGET")
+        sub.add_argument("--resolver", metavar="IP")
+        sub.add_argument("--allow-network", action="store_true")
+        sub.add_argument("--timeout", type=float, default=default, metavar="SECONDS")
+        sub.add_argument("--output", type=Path)
+        if command == "tls":
+            sub.add_argument("--no-diagnostic", action="store_true")
     args, extra = parser.parse_known_args(argv)
     if extra:
         if args.command == "domain":
             domain.error("Invalid domain arguments.")
         if args.command == "dns":
             dns.error("Invalid DNS arguments.")
+        if args.command in web:
+            web[args.command].error("Invalid web checker arguments.")
         parser.error(f"unrecognized arguments: {' '.join(extra)}")
     if args.command == "domain":
         return _run_domain(args.target, args.output)
@@ -179,6 +260,17 @@ def main(
             args.timeout,
             args.output,
             dns_checker if dns_checker is not None else DNSChecker(),
+        )
+
+    if args.command in web:
+        return _run_web(
+            args.command,
+            args.target,
+            args.resolver,
+            args.allow_network,
+            args.timeout,
+            args.output,
+            not getattr(args, "no_diagnostic", False),
         )
 
     source: WebsiteSource = ManualImporter()

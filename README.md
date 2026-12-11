@@ -3,7 +3,7 @@ Website Modernization Intelligence Platform
 
 Evidence-based decision support for Polish SME website modernization. The system investigates; the consultant recommends; the owner decides.
 
-**Status** — M01–M04 completed. M04 (T02 DNS Checker and safe network foundation) accepted and merged on 2026-12-11; M05 (T03 HTTP / T04 TLS with mandatory transport security integration) is next. Live evaluation and V0.1 release remain pending. [M02 acceptance](docs/evaluation/m02-acceptance.md) · [M03 acceptance](docs/evaluation/m03-acceptance.md) · [M04 acceptance](docs/evaluation/m04-acceptance.md).
+**Status** — M01–M04 completed. M04 (T02 DNS Checker and safe network foundation) accepted and merged on 2026-12-11; M05 (T03 HTTP / T04 TLS with transport security integration) is pending independent review and human acceptance. Live evaluation and V0.1 release remain pending. [M02 acceptance](docs/evaluation/m02-acceptance.md) · [M03 acceptance](docs/evaluation/m03-acceptance.md) · [M04 acceptance](docs/evaluation/m04-acceptance.md).
 
 ## Documentation
 - [Project baseline](docs/baseline/project-baseline-v0.1.md)
@@ -115,12 +115,22 @@ With `--output`, the CLI writes private JSON atomically and prints status, count
 | 2 | Invalid CLI arguments or tool request |
 | 3 | Partial inventory or execution blocked by policy |
 
-DNS records are observations. Future HTTP/TLS tools require fresh destination authorization. M05 must integrate and verify the actual transport, Host/SNI, certificate trust and every redirect.
+DNS inventory records are observations. HTTP and TLS establish fresh destination authorization through the configured resolver for every target connection.
 
 [Milestone specification](docs/planning/milestones/M04-dns-network-foundation.md) · [T02 DNS](docs/specifications/tools/T02-dns-checker.md) · [Safe network foundation](docs/specifications/network-security.md) · [Implementation and test traceability](docs/evaluation/m04-implementation.md).
 
 ## Commercial planning — WMS
 [Website Modernization Service campaign](docs/commercial/README.md): planned Polish customer-facing landing page at wms.kamilpietka.dev, independent of technical milestones. Named marketing case study requires customer permission; implementation repository decision deferred.
 
-## Next technical milestone — M05
-[Milestone](docs/planning/milestones/M05-http-tls.md) · [Secure transport](docs/specifications/http-tls-transport.md) · [T03 HTTP](docs/specifications/tools/T03-http-checker.md) · [T04 TLS](docs/specifications/tools/T04-tls-checker.md) · [Codex task](docs/tasks/M05-codex-task.md). Prepared, implementation pending. Actual secure transport gate remains open.
+## HTTP and certificate assessment — M05
+
+```bash
+uv run --locked wma http example.com --resolver RESOLVER_IP --allow-network --output output/http.json
+uv run --locked wma tls example.com --resolver RESOLVER_IP --allow-network --output output/tls.json
+```
+
+Replace `RESOLVER_IP` with the numeric address of your operator-configured recursive resolver. Without a resolver or explicit opt-in the commands return a blocked result (exit 3). The default overall timeout is 60 seconds for HTTP and 30 seconds for TLS. Use `--timeout SECONDS` for a budget up to 120 seconds. Output is JSON on stdout by default. Use `--output PATH` for atomic private file output. Exit 0 means the assessment completed, 3 means partial or blocked, 1 means failed or timed out, and 2 means invalid arguments.
+
+HTTP starts at the roots of the apex and www hosts or stays on an explicit subdomain. It observes HTTP/1.1 status and redirects and captures up to 2 MiB of identity-encoded HTML per final response. JSON may contain untrusted HTML or certificate data. Keep it private and treat artifact bytes as data. TLS verifies the original hostname against the pinned CA bundle, then gathers certificate and negotiation details. After certificate-verification failure, a separate diagnostic connection can observe the leaf certificate without sending application data. Use `--no-diagnostic` to skip that connection.
+
+[Implementation and verification](docs/evaluation/m05-implementation.md) · [Synthetic results](docs/evaluation/m05-web-examples.jsonl) · [Transport specification](docs/specifications/http-tls-transport.md) · [CLI specification](docs/specifications/cli-specification.md). CR-M04-009 remains open pending independent review and human acceptance.
