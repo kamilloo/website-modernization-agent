@@ -1,6 +1,6 @@
 # Evaluation plan
 
-M02 foundation and M03 offline T01 tests executed and accepted; website audit and candidate evaluation targets remain hypotheses.
+M02 foundation and M03–M05 T01–T04 offline tests executed and accepted; website audit and candidate evaluation targets remain hypotheses.
 
 ## Tool fixtures
 T01: IDNA, subdomains, invalid/unsafe URLs, PSL cases. T02: records, no data, NXDOMAIN, timeouts, refused. T03: 200/503, redirects, loops, private destinations, DNS rebinding, oversized/decompression responses, TLS errors. T04: trusted, expired, self-signed, mismatch, unavailable. T05: synthetic RDAP records, missing events, 404/429, service outage. T06: stored HTML/headers, known and unknown signatures, misleading signals, no network calls.
@@ -22,3 +22,5 @@ Future experiment: deterministic audit vs single agent vs selective tool calling
 [Acceptance evidence](m03-acceptance.md): 218 tests passed, 770/774 statements (99%), offline first-use and installed-wheel verified. No live audit or batch performance benchmark. CR-M03-005: M07 benchmark; CR-M03-006: controlled PSL update procedure before M08 release. Both remain open.
 ## M04 results
 [Acceptance](m04-acceptance.md): 382 tests, 1586/1626 statements (98%), synthetic DNS and adversarial policy/peer checks, installed wheel verified. No live DNS or real HTTP/TLS target connections. M05 must verify actual transport integration (CR-M04-009); CR-M04-008 controlled IP policy maintenance at M08. CR-M04-007 plain DNS limitation retained. Earlier M03 deferrals remain open.
+## M05 results
+[Acceptance](m05-acceptance.md): 535 tests, 2776/2903 statements (96%), real h11 and SSL BIO fixtures, guarded installed-wheel smoke. CR-M04-009 closed within verified M05 production transport-path scope; synthetic socket I/O with real h11 and OpenSSL BIO processing, not live verification or universal SSRF certification. M06 registry-specific endpoint/redirect policy remains mandatory. CR-M05-011 controlled permitted live TCP/DNS/site evaluation M08. Identity-only HTTP, header redaction, configured chain verification and plain DNS limitations retained. CR-M03-005/006 and CR-M04-008 remain open.

@@ -27,5 +27,6 @@ See [future tool orchestration](../architecture/future-tool-orchestration.md#2-e
 [T02 DNS Checker](tools/T02-dns-checker.md) and [safe network foundation](network-security.md) specify recursive resolver-only inventory, bounded execution, address policy and pinned dial/peer-check primitives. Actual HTTP/TLS integration and redirect enforcement M05; registry integration M06. No target connections in M04.
 [M04 acceptance](../evaluation/m04-acceptance.md). Actual transport security integration and adversarial verification remain mandatory in M05 (CR-M04-009).
 
-## M05 preparation
+## M05 accepted implementation
 [T03 HTTP Checker](tools/T03-http-checker.md), [T04 TLS Checker](tools/T04-tls-checker.md), [actual transport](http-tls-transport.md). Independently executable, fresh authorization for every connection, certificate expiry T04 distinct from domain expiry T05. Implementation pending.
+[M05 acceptance](../evaluation/m05-acceptance.md). CR-M04-009 closed within verified M05 production transport-path scope; synthetic socket I/O with real h11 and OpenSSL BIO processing, not live verification or universal SSRF certification. M06 registry-specific endpoint/redirect policy remains mandatory. T06 consumes private bounded T03 artifacts; technology header values redacted. T05/T06 remain pending.

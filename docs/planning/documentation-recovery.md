@@ -34,3 +34,5 @@ T01 portions of GAP-009/010 and related dependency evaluation completed; [M03 ac
 GAP-009 T02 detail and network safety, GAP-010 DNS CLI, related dependency evaluation criteria prepared in [M04 specification](milestones/M04-dns-network-foundation.md); implementation and documented dependency evaluation now accepted. Preserve M03 deferrals.
 ## M04 closure
 T02 portions of GAP-009/010 and related network policy and dependency documentation accepted; [M04 review](../evaluation/m04-acceptance.md). Remaining T03/T04 detail and actual transport enforcement mandatory M05. Later tool/report specifications and historical gaps remain open.
+## M05 closure
+T03/T04 portions of GAP-009/010, secure transport and related dependency documentation accepted; [M05 review](../evaluation/m05-acceptance.md). CR-M04-009 closed within verified M05 production transport-path scope; synthetic socket I/O with real h11 and OpenSSL BIO processing, not live verification or universal SSRF certification. M06 registry-specific endpoint/redirect policy remains mandatory. Remaining T05/T06 and reporting specifications and historical gaps open.

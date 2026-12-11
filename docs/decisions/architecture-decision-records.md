@@ -17,12 +17,12 @@
 | ADR-011 | Accepted direction | Reuse existing aggregators | Build import/normalization, not national database |
 | ADR-012 | Accepted for M03 | tldextract + idna | Offline pinned ICANN PSL, strict validation, isolated extraction; see M03 acceptance |
 | ADR-013 | Accepted for M04 | dnspython | Explicit resolver, typed DNS failure distinctions, bounded queries; see M04 acceptance |
-| ADR-014 | Proposed | Python HTTPX + safe transport | No Go runtime initially; SSRF validation mandatory |
-| ADR-015 | Proposed | ssl/socket + cryptography | Basic certificate assessment; SSLyze deferred |
+| ADR-014 | Accepted for M05 | Python HTTPX + safe transport | No Go runtime initially; SSRF validation mandatory |
+| ADR-015 | Accepted for M05 | ssl/socket + cryptography | Basic certificate assessment; SSLyze deferred |
 | ADR-016 | Proposed | RDAP-first, NASK for .pl | Registry quotas, caching and optional WHOIS fallback |
 | ADR-017 | Proposed | Evaluate offline technology detector | wappalyzer-pure candidate, original signatures fallback |
 | ADR-018 | Proposed | Track code and data licenses separately | Block incompatible distribution |
-| ADR-019 | Proposed | Reuse bounded HTTP artifacts | No duplicate fetching in T06 |
+| ADR-019 | Producer accepted M05; consumer pending M06 | Reuse bounded HTTP artifacts | No duplicate fetching in T06 |
 | ADR-020 | Proposed | Independent frameworks for comparisons | Compare against fixtures, not assume reference is truth |
 | ADR-021 | Accepted direction | Hide external library details from workflows | Replaceable adapters where justified |
 | ADR-022 | Accepted direction | Sequential group/website/tool loops initially | Selective rules and AI later; candidate does not stop loop |
@@ -57,4 +57,5 @@ M04 accepted shared policy, resolution proofs and peer-check primitives; ADR-014
 
 ### M05 implementation candidate for ADR-014/015/019
 
-ADR-014 uses the public HTTPX custom transport interface with an h11 parser and an application-owned socket boundary. This keeps pooling and parser defaults outside the production path while preserving a library-based HTTP implementation. ADR-015 uses CPython SSL for the verified and diagnostic sessions, pinned certifi for trust and cryptography for leaf metadata. ADR-019 retains a separately typed and bounded private HTML artifact. These selections are pending M05 independent technical review and human acceptance. [Dependency feasibility](../research/dependency-register.md#m05-httptls-feasibility-and-dependency-verification) · [M05 report](../evaluation/m05-implementation.md).
+ADR-014 uses the public HTTPX custom transport interface with an h11 parser and an application-owned socket boundary. This keeps pooling and parser defaults outside the production path while preserving a library-based HTTP implementation. ADR-015 uses CPython SSL for the verified and diagnostic sessions, pinned certifi for trust and cryptography for leaf metadata. ADR-019 retains a separately typed and bounded private HTML artifact. These selections were accepted on 2026-12-11 for M05; T06 artifact consumption remains pending. [Dependency feasibility](../research/dependency-register.md#m05-httptls-feasibility-and-dependency-verification) · [M05 report](../evaluation/m05-implementation.md).
+[M05 acceptance](../evaluation/m05-acceptance.md). CR-M04-009 closed within verified M05 production transport-path scope; synthetic socket I/O with real h11 and OpenSSL BIO processing, not live verification or universal SSRF certification. M06 registry-specific endpoint/redirect policy remains mandatory. Technology header value redaction accepted; T06 presence only.

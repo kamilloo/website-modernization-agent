@@ -7,9 +7,9 @@ M02 and M03 selections and checks appear below. Later milestone dependencies are
 | pydantic | Typed models | Selected for M02 |
 | tldextract / idna | T01 | Selected and accepted for M03 |
 | dnspython | T02 | Pinned for M04 review |
-| httpx | T03/T05 | Proposed adopt |
-| ssl/socket | T04 standard library | Proposed adopt |
-| cryptography | T04 X.509 | Proposed adopt |
+| httpx | T03/T05 | Accepted T03 custom transport; T05 integration pending |
+| ssl/socket | T04 standard library | Accepted M05 |
+| cryptography | T04 X.509 | Accepted M05 |
 | beautifulsoup4 | T06 fallback | Proposed adopt |
 | whoisit | Optional general RDAP | Evaluate |
 | wappalyzer-pure | Optional technology engine | Identity, licence and tests pending |
@@ -115,3 +115,4 @@ HTTPX exposes a public `BaseTransport.handle_request` extension point. The check
 CPython's `ssl` performs the handshake and verification with minimum TLS 1.2 and a context loaded only from certifi. CPython 3.12.16 used OpenSSL 3.5.10 in local verification. The cryptography wheel used OpenSSL 4.1.1 and supplies DER X.509 parsing with UTC validity accessors. Both OpenSSL releases appear on the upstream 2026-12-01 security release timeline. OpenSSL is Apache-2.0. The installed certifi bundle was SHA-256 `bb92c6ac31c92f4f553bffd6bf093db02c858c23e111b0b4df9bafa3fdbe00d1`. The app uses that distribution's bundle and does not copy it into its own wheel. [Cryptography release notes](https://cryptography.io/en/51.0.1/changelog/) · [OpenSSL release timeline](https://www.openssl-library.org/news/timeline/) · [OpenSSL licence](https://www.openssl-library.org/source/license/).
 
 `uv.lock` SHA-256 `4f1497847b3c65dc588309f0254c1ebcc5be95e68d4aa08effb37f7ac0873550`. Locked sync and hash-checked installation used uv 0.13.13. Previously selected package versions were preserved.
+M05 accepted 2026-12-11; [review record](../evaluation/m05-acceptance.md). HTTPX 0.28.1 custom transport, h11 0.16.0, HTTP Core 1.0.9 dependency, cryptography 51.0.1, certifi 2026.11.20; correction lock unchanged. Upstream licence/advisory verification implementer-reported, not independently repeated during review. M06 registry integration separate. Preserve controlled PSL/IP policy maintenance and evaluate CA/dependency freshness before release.
