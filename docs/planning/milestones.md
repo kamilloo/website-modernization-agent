@@ -50,3 +50,6 @@ Cross-platform testing remains non-blocking before wider distribution (Linux tes
 
 ## Mandatory M05 security integration — CR-M04-009 (open)
 Before arbitrary target connections, actual HTTP/TLS transport must enforce fresh trusted resolution for each connection and redirect (including same host), numeric-only pinning without implicit hostname re-resolution, proof expiry/single use, fail-closed private/non-global/mixed/incomplete answers, actual peer IP/port checks before application data, original Host/SNI, certificate hostname/trust verification, no proxy/environment/OS fallback, bounded HTTP/S ports 80/443, deadlines, max 5 redirects and 2 MiB decoded body, sanitized artifacts and adversarial offline tests. Isolated unverified certificate diagnostics must not send application data or weaken normal trust. M04 synthetic peer tests are not integrated SSRF protection. M06 registry transport policy remains separate.
+
+## M05 preparation
+[M05 specification](milestones/M05-http-tls.md) · [Codex task](../tasks/M05-codex-task.md). Prepared, implementation pending. CR-M04-009 mandatory and open; CR-M03-005/006 and CR-M04-007/008 retained. M06 next only after acceptance.

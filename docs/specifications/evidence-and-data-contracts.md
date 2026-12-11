@@ -59,3 +59,6 @@ ValidatedDomain accepted in M03; DNSRecord/DNSResult accepted in M04; HttpArtifa
 ## M04 accepted typed extension
 [DNSRequest, DNSRecord, DNSQueryResult and DNSResult](tools/T02-dns-checker.md) and [resolution proof / destination policy](network-security.md) extend accepted M02/M03 contracts. DNS observations separate from connection authorization; typed per-query outcomes, counts and applied versions, unknowns remain null. See the [M04 implementation evaluation](../evaluation/m04-implementation.md).
 [M04 acceptance](../evaluation/m04-acceptance.md). DNS evidence includes per-query observed_at and negative_ttl; incomplete negatives remain distinct. Process-local resolution proofs are not deserialized authorization. No integrated HTTP/TLS transport yet.
+
+## M05 proposed typed extensions
+[HTTPResult/HttpArtifact](tools/T03-http-checker.md), [TLSResult/CertificateResult](tools/T04-tls-checker.md). Reuse M02 envelope and M04 resolver/authorization provenance; no serialized reusable proof. Verified and diagnostic certificate attempts separate. Private bounded artifacts; implementation pending.

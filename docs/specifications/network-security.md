@@ -24,3 +24,6 @@ The resolver transport uses plain DNS without encryption, cryptographic response
 Before arbitrary target connections, actual HTTP/TLS transport must enforce fresh trusted resolution for each connection and redirect (including same host), numeric-only pinning without implicit hostname re-resolution, proof expiry/single use, fail-closed private/non-global/mixed/incomplete answers, actual peer IP/port checks before application data, original Host/SNI, certificate hostname/trust verification, no proxy/environment/OS fallback, bounded HTTP/S ports 80/443, deadlines, max 5 redirects and 2 MiB decoded body, sanitized artifacts and adversarial offline tests. Isolated unverified certificate diagnostics must not send application data or weaken normal trust. M04 synthetic peer tests are not integrated SSRF protection. M06 registry transport policy remains separate.
 
 [Final M04 acceptance](../evaluation/m04-acceptance.md). CR-M04-007 plain DNS limitation retained; CR-M04-008 controlled IP policy maintenance M08. No complete SSRF protection claim.
+
+## M05 preparation
+[Actual HTTP/TLS transport specification](http-tls-transport.md) and [M05 milestone](../planning/milestones/M05-http-tls.md) detail CR-M04-009. Gate remains open until independently verified and human accepted. No change to accepted M04 resolver policy or deferred findings.

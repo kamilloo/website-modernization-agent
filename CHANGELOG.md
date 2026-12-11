@@ -39,3 +39,6 @@
 - PR #3 merged at b834e6c, accepted revision 719ad89; T02 DNS inventory and reusable network primitives accepted.
 - 382 tests passed, 98% statement coverage in correction CI. CR-M04-001–006 closed; plain DNS limitation retained, controlled IP policy review M08, actual transport security integration mandatory M05.
 - M04 complete; M05 next. Preserve M03 deferrals. No V0.1 release or target transport implementation.
+
+## M05 preparation — 2026-12-11
+- Prepared T03/T04 specifications, actual transport security gate, typed contracts, CLI and 34 test scenarios, Codex task. No application changes, new dependency selection, live target checks or M05 acceptance yet.

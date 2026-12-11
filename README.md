@@ -121,3 +121,6 @@ DNS records are observations. Future HTTP/TLS tools require fresh destination au
 
 ## Commercial planning — WMS
 [Website Modernization Service campaign](docs/commercial/README.md): planned Polish customer-facing landing page at wms.kamilpietka.dev, independent of technical milestones. Named marketing case study requires customer permission; implementation repository decision deferred.
+
+## Next technical milestone — M05
+[Milestone](docs/planning/milestones/M05-http-tls.md) · [Secure transport](docs/specifications/http-tls-transport.md) · [T03 HTTP](docs/specifications/tools/T03-http-checker.md) · [T04 TLS](docs/specifications/tools/T04-tls-checker.md) · [Codex task](docs/tasks/M05-codex-task.md). Prepared, implementation pending. Actual secure transport gate remains open.
