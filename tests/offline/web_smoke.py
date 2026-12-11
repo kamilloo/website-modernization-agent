@@ -415,6 +415,21 @@ def installed_smoke(examples=False):
                 print(document, end="")
             elif not examples:
                 print(f"Installed HTTP wheel {status}, exit={code}")
+        if examples:
+            code, document = cli(
+                "http",
+                Resolver(),
+                [
+                    Wire(RESPONSE),
+                    Wire(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n", context=server),
+                ],
+                ca,
+            )
+            result = ToolResult[HTTPResult].model_validate_json(document)
+            assert (
+                code == 3 and result.data.probes[1].hops[0].body_outcome == "unknown_content_type"
+            )
+            print(document, end="")
         for kind, reason in (("trusted", None), ("untrusted", "untrusted"), ("expired", "expired")):
             ca, server, _ = certificate_fixture(path, kind)
             wires = [Wire(context=server) for _ in range(2 if reason else 1)]

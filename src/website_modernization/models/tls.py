@@ -7,6 +7,7 @@ from pydantic import Field, StrictBool, model_validator
 from .common import UtcDatetime
 from .tool import ToolError
 from .web import (
+    TLS_POLICY,
     PeerObservation,
     ProbeStatus,
     WebHostname,
@@ -14,10 +15,11 @@ from .web import (
     WebModel,
     WebProbe,
     WebRequest,
+    distinct_proofs,
+    web_hosts,
 )
 
 MAX_TLS_OUTPUT = 1024 * 1024
-TLS_POLICY: Literal["1.0"] = "1.0"
 type VerifyReason = Literal["expired", "not_yet_valid", "hostname_mismatch", "untrusted", "other"]
 type Validity = Literal["valid", "expired", "not_yet_valid", "unknown"]
 
@@ -104,8 +106,30 @@ class TLSAttempt(WebModel):
     def check_mode(self) -> Self:
         checks = (self.trust_valid, self.chain_valid, self.hostname_valid)
         trust = (self.trust_store, self.trust_store_version, self.trust_store_sha256)
+        completed = self.tls_handshake_completed is True
+        connected = self.tcp_connected is True
+        failure = self.verification_passed is False
         if (
-            (
+            ((self.peer is not None and self.peer.peer_port == 443) != connected)
+            or (self.peer is not None and self.peer.peer_port not in {None, 443})
+            or (self.tls_handshake_completed is not None and not connected)
+            or (self.mode == "verified" and completed != (self.verification_passed is True))
+            or (any(value is None for value in trust) and any(value is not None for value in trust))
+            or (self.mode == "verified" and connected and trust[0] is None)
+            or (failure and (self.error is None or self.error.code != "tls_verification_failed"))
+            or (
+                self.error is None
+                and (
+                    not completed
+                    or self.certificate is None
+                    or self.certificate.fields_omitted
+                    or self.certificate.not_before is None
+                    or self.certificate.not_after is None
+                    or self.negotiated_version is None
+                    or self.cipher is None
+                )
+            )
+            or (
                 self.mode == "diagnostic"
                 and (
                     self.verification_passed is not None or any(item is not None for item in trust)
@@ -150,36 +174,76 @@ class TLSProbe(WebProbe):
     diagnostic_attempt: TLSAttempt | None = None
     tls_available: Literal[True] | None = None
 
+    diagnostic_outcome: Literal[
+        "not_eligible", "disabled", "skipped_budget", "construction_failed", "attempted"
+    ] = "not_eligible"
+
     @model_validator(mode="after")
     def check_attempts(self) -> Self:
         first = self.verified_attempt
         second = self.diagnostic_attempt
+        eligible = first is not None and first.verification_passed is False
+        available = any(
+            attempt is not None and attempt.tls_handshake_completed is True
+            for attempt in (first, second)
+        )
         last = second or first
+        complete = last is not None and last.error is None
+        failure_status = (
+            {
+                "destination_denied": ProbeStatus.BLOCKED,
+                "operation_timeout": ProbeStatus.TIMEOUT,
+                "tls_protocol_error": ProbeStatus.PROTOCOL_ERROR,
+            }.get(self.error.code, ProbeStatus.TRANSPORT_ERROR)
+            if self.error is not None
+            else None
+        )
+        distinct_proofs(
+            attempt.peer
+            for attempt in (first, second)
+            if attempt is not None and attempt.peer is not None
+        )
         if (
-            (first is None) != (self.status == ProbeStatus.SKIPPED_BUDGET)
-            or (first is not None and first.mode != "verified")
+            (
+                first is None
+                and self.status != ProbeStatus.SKIPPED_BUDGET
+                and not (
+                    self.status == ProbeStatus.TRANSPORT_ERROR
+                    and self.error is not None
+                    and self.error.code == "probe_construction_failed"
+                )
+            )
+            or (
+                first is not None
+                and (first.mode != "verified" or self.status == ProbeStatus.SKIPPED_BUDGET)
+            )
+            or (self.diagnostic_outcome != "not_eligible") != eligible
+            or ((self.diagnostic_outcome == "attempted") != (second is not None))
             or (
                 second is not None
                 and (
                     second.mode != "diagnostic"
+                    or not eligible
                     or first is None
-                    or first.verification_passed is not False
                     or first.attempt_id == second.attempt_id
-                    or (
-                        first.peer is not None
-                        and second.peer is not None
-                        and first.peer.resolution_id == second.peer.resolution_id
-                    )
                 )
             )
-            or (self.tls_available is True)
-            != any(
-                attempt is not None and attempt.tls_handshake_completed is True
-                for attempt in (first, second)
+            or (self.tls_available is True) != available
+            or (self.status == ProbeStatus.COMPLETE) != complete
+            or (self.status == ProbeStatus.PARTIAL) != (not complete and (available or eligible))
+            or (
+                not (complete or available or eligible)
+                and self.status not in {ProbeStatus.SKIPPED_BUDGET, failure_status}
             )
             or (
-                self.status == ProbeStatus.COMPLETE
-                and (last is None or last.certificate is None or last.certificate.fields_omitted)
+                last is not None
+                and not complete
+                and self.diagnostic_outcome != "construction_failed"
+                and self.error != last.error
+            )
+            or (
+                self.diagnostic_outcome == "construction_failed"
+                and (self.error is None or self.error.code != "attempt_construction_failed")
             )
         ):
             raise ValueError("TLS probe attempts do not reconcile.")
@@ -188,3 +252,20 @@ class TLSProbe(WebProbe):
 
 class TLSResult(WebInventory[TLSProbe]):
     probes: tuple[TLSProbe, ...] = Field(min_length=1, max_length=2)
+
+    @model_validator(mode="after")
+    def check_plan(self) -> Self:
+        if tuple(probe.hostname for probe in self.probes) != web_hosts(
+            self.hostname, self.registrable_domain
+        ):
+            raise ValueError("TLS probes must follow the deterministic plan.")
+        attempts = [
+            attempt
+            for probe in self.probes
+            for attempt in (probe.verified_attempt, probe.diagnostic_attempt)
+            if attempt is not None
+        ]
+        if len({attempt.attempt_id for attempt in attempts}) != len(attempts):
+            raise ValueError("TLS attempt identifiers must be unique.")
+        distinct_proofs(attempt.peer for attempt in attempts if attempt.peer is not None)
+        return self

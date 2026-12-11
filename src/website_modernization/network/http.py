@@ -1,5 +1,6 @@
 """HTTPX transport whose only parser is h11 and whose only dial is M04-authorized."""
 
+import re
 from collections.abc import Callable
 from concurrent.futures import CancelledError
 from contextlib import AbstractContextManager
@@ -10,15 +11,18 @@ from socket import socket as Socket
 import h11
 import httpx
 
-from ..models.http import MAX_BODY, BodyOutcome
+from ..models.http import HTML_TYPES, MAX_BODY, MEDIA_COMPONENT, REDIRECT_CODES, BodyOutcome
 from .budget import Budget
 from .destination import Destination
 from .transport import ConnectionTrace, SecureTransport, tls_context, trust_bundle
 
 HEADER_LIMIT = 64 * 1024
 WIRE_LIMIT = MAX_BODY + HEADER_LIMIT
-REDIRECT_CODES = {301, 302, 303, 307, 308}
-HTML_TYPES = {"text/html", "application/xhtml+xml"}
+_TOKEN = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"
+_QUOTED = r'"(?:[ !#-\[\]-~]|\\[ -~])*"'
+_PARAMETER = rf" *; *({_TOKEN})=(?:{_TOKEN}|{_QUOTED})"
+_MEDIA = re.compile(rf"({MEDIA_COMPONENT}/{MEDIA_COMPONENT})((?:{_PARAMETER})*)", re.I | re.ASCII)
+_PARAMETERS = re.compile(_PARAMETER)
 
 
 class ResponseLimit(ValueError):
@@ -44,7 +48,11 @@ def media_type(headers: httpx.Headers) -> str | None:
     value = values[0].strip(" \t")
     if any(not 32 <= ord(char) <= 126 for char in value):
         return None
-    return value.partition(";")[0].strip().lower()
+    match = _MEDIA.fullmatch(value)
+    if match is None:
+        return None
+    names = [item[1].lower() for item in _PARAMETERS.finditer(match[2])]
+    return match[1].lower() if len(names) == len(set(names)) else None
 
 
 class _Reader:
@@ -220,10 +228,13 @@ class PinnedHTTPTransport(httpx.BaseTransport):
                 headers=raw_headers,
                 extensions={"wma_headers_at": self._now(), "wma_locations": locations},
             )
+            kind = media_type(response.headers)
             encodings = response.headers.get_list("content-encoding")
             if status in REDIRECT_CODES or status in {204, 304}:
                 body = Body("not_read")
-            elif media_type(response.headers) not in HTML_TYPES:
+            elif kind is None:
+                body = Body("unknown_content_type")
+            elif kind not in HTML_TYPES:
                 body = Body("not_html")
             elif encodings and [v.strip().lower() for v in encodings] != ["identity"]:
                 body = Body("unsupported")

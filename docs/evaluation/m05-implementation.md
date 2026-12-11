@@ -66,7 +66,7 @@ FR-008 is covered by T02/T10–T21 and FR-009 by T22–T27/T32. The HTTP/TLS por
 
 The first integrated full run exposed an M04 exception-contract regression for a resolver-reported timeout. The specialized timeout error now remains a ValueError for existing callers while the new checkers map it to a typed timeout. The focused M04 destination suite passed after the correction.
 
-The JSONL examples contain five synthetic ToolResults generated from the installed wheel. They include complete and partial HTTP observations and a verified, untrusted and expired certificate assessment. Synthetic certificate and evidence identifiers vary by execution. [Synthetic ToolResults](m05-web-examples.jsonl).
+The JSONL examples contain synthetic ToolResults generated from the installed wheel. They include complete and partial HTTP observations and a verified, untrusted and expired certificate assessment. Synthetic certificate and evidence identifiers vary by execution. [Synthetic ToolResults](m05-web-examples.jsonl).
 
 ## Limits and outstanding findings
 
@@ -75,3 +75,25 @@ The JSONL examples contain five synthetic ToolResults generated from the install
 - The socket fixture exercises production control flow, passes synthetic response bytes to the actual h11 parser and uses real OpenSSL handshakes and application writes over in-memory BIOs. It replaces OS I/O and certificate trust input for synthetic CAs. Live TCP, DNS, customer sites, and every OS/network topology were outside this verification. Plain HTTP and DNS, operators' trust and the OS routing environment remain part of the threat model.
 - CR-M03-005 PSL benchmark (M07), CR-M03-006 controlled PSL updates (M08), CR-M04-007 plain DNS limitation and CR-M04-008 IP policy maintenance (M08) retain their existing dispositions. CR-M04-009 awaits independent technical review and human acceptance.
 - M05 covers the HTTP/TLS observations above. T05/T06, crawling, authenticated requests, vulnerability scanning, DNS modifications, AI, batch orchestration, qualification, Track B and V0.1 release remain outside the implementation.
+
+## Independent review correction
+
+Reviewed revision a2209e98a1dc900131319e07fdd32590e2de6b3f on draft PR #4. The reviewed revision passed 489 tests at 96% statement coverage in GitHub Actions. The correction retains the HTTPX custom transport, h11 parser, M04 authorization path and isolated TLS diagnostics. [Reviewed CI job](https://github.com/kamilloo/website-modernization-agent/actions/runs/48755898845/job/149883158766).
+
+| Finding | Disposition for independent re-review |
+| --- | --- |
+| CR-M05-001 | The models check ordered host/scheme plans and registrable-domain suffix consistency, initial and subsequent hop relationships, probe state, body, artifacts, negotiated TLS state and unique attempt/proof provenance. T01 supplies PSL classification. Direct construction and JSON deserialization reject inconsistent records. |
+| CR-M05-002 | Missing, invalid, duplicate, conflicting and oversized Content-Type produces unknown_content_type, preserves the status, and withholds body interpretation. A single valid non-HTML type yields not_html. No sniffing. The synthetic examples include a 200 response with inconclusive type. |
+| CR-M05-003 | Probe and attempt boundaries preserve independent successes and failures. A pure model construction failure can retry validation of captured data without replaying I/O. Persistent failures record fixed safe codes. If typed final inventory cannot be assembled, evidence from validated observations remains available. Artifact hashes that would lack their inventory references are omitted. Evidence-construction failures leave other valid evidence available. Cancellation and interruption propagate. |
+| CR-M05-004 | Evidence includes applied policy/configuration, resolver identity, probe/hop/attempt IDs and authorization references. TLS observations also carry TLS policy and trust-store version and hash where applicable. Inferred body, redirect and certificate-time assessments carry supporting observation references. The verified marker is limited to the positive TLS verification fact. |
+| CR-M05-005 | Retained complete value redaction for Server and X-Powered-By. Syntax and length limits alone cannot prevent an otherwise valid token from containing a secret or tenant identifier. A curated product vocabulary would require versioning and privacy review. T06 gets only presence from these two headers and will have reduced detection capability there. Bounded HTML and other approved signals remain available. |
+| CR-M05-006 | Monotonic deadline checks cover header processing, the start and end of artifact processing, and final acceptance. A late capture is omitted with a typed reason and observed status remains. Injected-clock tests cover header, artifact and final inventory processing. |
+| CR-M05-007 | ToolResult and evidence source identifiers align with T01/T02 and use T03/T04. |
+| CR-M05-008 | Diagnostic outcome identifies ineligibility, operator disablement, exhausted budget, construction failure, or a modeled attempt. A modeled attempt requires a distinct ID and proof and is valid only after certificate verification failure. A complete probe requires the appropriate completed and successfully parsed attempt. Aggregate counts remain per hostname. |
+| CR-M05-009 | Identity-only HTTP body handling remains. Support for compression would require bounded incremental decompression and its own review. |
+| CR-M05-010 | Verified chain, trust and hostname fields reflect the combined OpenSSL result under this configured policy. Independent exhaustive chain review and revocation assessment remain outside scope. |
+| CR-M05-011 | Verification uses fixtures with real h11 and OpenSSL processing and controlled transport I/O. Live TCP, DNS and customer-site evaluation remain for M08. |
+
+Correction verification — 535 tests passed locally in 88.49 seconds, including the 489 reviewed scenarios and 46 new cases. Statement coverage was 2,775 of 2,903 (96%). Locked sync, Ruff, strict mypy, source CLI smoke, hash-checked wheel installation and guarded installed-wheel smoke passed. The locally built correction wheel SHA-256 was `aa9d1fc5534b2526a6dcfe96efee8ba7423ad584104d1d60833d709daf9d6e74`. The lockfile and dependency selections are unchanged. Six examples were regenerated through the installed wheel. [Synthetic ToolResults](m05-web-examples.jsonl) · [Draft PR and correction CI](https://github.com/kamilloo/website-modernization-agent/pull/4).
+
+CR-M04-009 remains open pending independent review and human acceptance. CR-M03-005, CR-M03-006, CR-M04-007 and CR-M04-008 retain their recorded dispositions.

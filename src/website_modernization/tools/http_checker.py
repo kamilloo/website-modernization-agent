@@ -9,7 +9,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from hashlib import sha256
 from time import monotonic
-from typing import Final, Literal, cast
+from typing import Literal, cast
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from uuid import UUID, uuid4
 
@@ -18,9 +18,11 @@ import httpx
 from pydantic import JsonValue
 
 from ..models.domain import WebScheme
-from ..models.evidence import Evidence
+from ..models.evidence import Evidence, EvidenceType
 from ..models.http import (
+    HTML_TYPES,
     MAX_HTTP_OUTPUT,
+    REDIRECT_CODES,
     HttpArtifact,
     HTTPHop,
     HTTPProbe,
@@ -30,7 +32,7 @@ from ..models.http import (
     ResponseHeader,
 )
 from ..models.tool import ToolError, ToolResult, ToolStatus
-from ..models.web import ProbeStatus
+from ..models.web import TLS_POLICY, WEB_SCHEMES, ProbeStatus
 from ..network.budget import Budget
 from ..network.destination import (
     Destination,
@@ -39,8 +41,6 @@ from ..network.destination import (
     DestinationResolutionTimeout,
 )
 from ..network.http import (
-    HTML_TYPES,
-    REDIRECT_CODES,
     Body,
     InvalidResponse,
     PinnedHTTPTransport,
@@ -52,7 +52,6 @@ from ..network.resolver import DnspythonResolver, Resolver
 from ..network.transport import ConnectionTrace
 from . import _web
 
-_SCHEMES: Final[tuple[WebScheme, WebScheme]] = ("http", "https")
 _MEDIA = re.compile(r"[a-z0-9!#$&^_.+-]{1,60}/[a-z0-9!#$&^_.+-]{1,60}")
 _CHARSET = re.compile(r'[;] *charset *= *"?([a-z0-9._-]{1,40})"?(?= *[;]| *$)', re.I)
 _UNSAFE_LOCATION = re.compile(
@@ -164,7 +163,7 @@ def _redirect(
         if original.scheme and not original.netloc:
             return "invalid", None, None
         parsed = urlsplit(urljoin(current, raw))
-        if parsed.scheme not in _SCHEMES or parsed.hostname is None:
+        if parsed.scheme not in WEB_SCHEMES or parsed.hostname is None:
             return "blocked", None, None
         port = 443 if parsed.scheme == "https" else 80
         hostname = checked_hostname(parsed.hostname.lower())
@@ -192,7 +191,9 @@ def _redirect(
         raise
 
 
-def _evidence(probe: HTTPProbe, artifacts: dict[UUID, HttpArtifact]) -> list[Evidence]:
+def _evidence(
+    plan: _web.Plan, probe: HTTPProbe, artifacts: dict[UUID, HttpArtifact]
+) -> list[Evidence]:
     evidence: list[Evidence] = []
     for hop in probe.hops:
         artifact = artifacts.get(hop.artifact_id) if hop.artifact_id else None
@@ -207,32 +208,52 @@ def _evidence(probe: HTTPProbe, artifacts: dict[UUID, HttpArtifact]) -> list[Evi
         }
         evidence.extend(
             _web.facts(
+                plan,
                 hop.origin,
-                "http_checker",
+                "T03",
                 hop.observed_at,
                 probe.probe_id,
                 hop.hop_id,
                 hop.peer,
                 fields,
                 trust_store="certifi" if hop.trust_store_version else None,
+                trust_store_version=hop.trust_store_version,
+                trust_store_sha256=hop.trust_store_sha256,
+                tls_policy_version=hop.tls_policy_version,
+                inferred={"http.body_outcome": ("http.status_code", "http.content_type")},
+                verified=frozenset({"http.tls_verified"}),
             )
         )
     if probe.hops:
         last = probe.hops[-1]
-        evidence.extend(
-            _web.facts(
-                probe.initial_origin,
-                "http_checker",
-                last.observed_at,
-                probe.probe_id,
-                last.hop_id,
-                last.peer,
-                {
-                    "http.redirect_outcome": probe.redirect_outcome,
-                    "http.downgrade": probe.downgrade,
-                },
-            )
+        support = [
+            item.evidence_id
+            for item in evidence
+            if item.attribute in {"http.status_code", "http.redirect_target"}
+            and item.evidence_type == EvidenceType.OBSERVED
+        ]
+        summary = _web.facts(
+            plan,
+            probe.initial_origin,
+            "T03",
+            last.observed_at,
+            probe.probe_id,
+            last.hop_id,
+            last.peer,
+            {
+                "http.redirect_outcome": probe.redirect_outcome,
+                "http.downgrade": probe.downgrade,
+            },
+            trust_store="certifi" if last.trust_store_version else None,
+            trust_store_version=last.trust_store_version,
+            trust_store_sha256=last.trust_store_sha256,
+            tls_policy_version=last.tls_policy_version,
+            inferred={"http.redirect_outcome": (), "http.downgrade": ()},
         )
+        for item in summary:
+            if item.evidence_type == EvidenceType.INFERRED:
+                item.supporting_evidence_ids = support
+        evidence.extend(summary)
     return evidence
 
 
@@ -251,19 +272,39 @@ class HTTPChecker:
     def execute(self, request: HTTPRequest) -> ToolResult[HTTPResult]:
         start = self._clock()
         budget = Budget(start + request.timeout, self._clock)
-        result = _web.envelope(ToolResult[HTTPResult], "http_checker", self._now())
+        result = _web.envelope(ToolResult[HTTPResult], "T03", self._now())
         try:
             plan = _web.plan(request, self._resolver, budget)
             result.target = plan.hostname
             probes: list[HTTPProbe] = []
             artifacts: list[HttpArtifact] = []
             for host in plan.hosts:
-                for scheme in _SCHEMES:
-                    probe, artifact = self._probe(plan, host, scheme, budget, result.execution_id)
+                for scheme in WEB_SCHEMES:
+                    try:
+                        probe, artifact = self._probe(
+                            plan, host, scheme, budget, result.execution_id
+                        )
+                    except CancelledError:
+                        raise
+                    except Exception:
+                        probe, artifact = (
+                            HTTPProbe.model_validate(
+                                {
+                                    "probe_id": uuid4(),
+                                    "initial_origin": f"{scheme}://{host}",
+                                    "hostname": host,
+                                    "scheme": scheme,
+                                    "started_at": self._now(),
+                                    "status": ProbeStatus.TRANSPORT_ERROR,
+                                    "duration_ms": 0,
+                                    "error": _web.error("probe_construction_failed"),
+                                }
+                            ),
+                            None,
+                        )
                     probes.append(probe)
                     if artifact is not None:
                         artifacts.append(artifact)
-            omitted = False
             while True:
                 result.status = _web.outcome(
                     probes,
@@ -271,32 +312,69 @@ class HTTPChecker:
                     budget,
                 )
                 inventory_counts = _web.counts(probes)
-                result.data = HTTPResult(
-                    hostname=plan.hostname,
-                    registrable_domain=plan.domain,
-                    t01_execution_id=plan.t01_id,
-                    resolver=plan.resolver,
-                    probes=tuple(probes),
-                    inventory_complete=result.status == ToolStatus.SUCCESS,
-                    artifacts=tuple(artifacts),
-                    artifacts_omitted=omitted,
-                    **inventory_counts,
-                )
                 index = {item.artifact_id: item for item in artifacts}
-                result.evidence = [item for p in probes for item in _evidence(p, index)]
+                result.evidence = []
+                evidence_failed = False
+                for probe in probes:
+                    try:
+                        result.evidence.extend(_evidence(plan, probe, index))
+                    except CancelledError:
+                        raise
+                    except Exception:
+                        evidence_failed = True
+                try:
+                    result.data = _web.construct(
+                        HTTPResult,
+                        hostname=plan.hostname,
+                        registrable_domain=plan.domain,
+                        t01_execution_id=plan.t01_id,
+                        resolver=plan.resolver,
+                        probes=tuple(probes),
+                        inventory_complete=result.status == ToolStatus.SUCCESS,
+                        artifacts=tuple(artifacts),
+                        artifacts_omitted=any(
+                            hop.artifact_omission is not None
+                            for probe in probes
+                            for hop in probe.hops
+                        ),
+                        **inventory_counts,
+                    )
+                except CancelledError:
+                    raise
+                except Exception:
+                    result.data = None
+                    result.evidence = [
+                        item for item in result.evidence if item.attribute != "http.artifact.sha256"
+                    ]
+                    _web.construction_problem(result, "inventory_construction_failed")
+                    break
+                if evidence_failed:
+                    _web.construction_problem(result, "evidence_construction_failed")
                 result.duration_ms = _web.elapsed(budget, start)
-                if len(result.model_dump_json().encode("utf-8")) + 1 <= MAX_HTTP_OUTPUT:
+                encoded_size = len(result.model_dump_json().encode("utf-8")) + 1
+                if result.status == ToolStatus.SUCCESS and not budget.remaining():
+                    original_size = encoded_size
+                    _web.construction_problem(result, "final_processing_timeout", retryable=True)
+                    encoded_size = max(
+                        original_size, len(result.model_dump_json().encode("utf-8")) + 1
+                    )
+                if encoded_size <= MAX_HTTP_OUTPUT:
                     return result
                 if not artifacts:
                     result.data, result.evidence = None, []
                     raise ResponseLimit
 
                 artifact = artifacts.pop()
-                omitted = True
                 for i, probe in enumerate(probes):
                     if probe.probe_id == artifact.probe_id:
                         hops = tuple(
-                            h.model_copy(update={"artifact_id": None})
+                            h.model_copy(
+                                update={
+                                    "artifact_id": None,
+                                    "artifact_omission": "aggregate_limit",
+                                    "error": _web.error("aggregate_artifact_limit"),
+                                }
+                            )
                             if h.hop_id == artifact.hop_id
                             else h
                             for h in probe.hops
@@ -339,7 +417,6 @@ class HTTPChecker:
         url = origin + "/"
         seen = {url}
         hops: list[HTTPHop] = []
-        downgrade: bool | None = None
         redirect: RedirectOutcome = "unknown"
         final_origin = None
         final_status = None
@@ -357,6 +434,8 @@ class HTTPChecker:
             current_origin = f"{current.scheme}://{current_host}"
             response: httpx.Response | None = None
             body = Body("not_read")
+            kind = None
+            omission: Literal["deadline", "construction_failed"] | None = None
             headers: tuple[ResponseHeader, ...] = ()
             next_url = None
             redirect_target = None
@@ -371,10 +450,13 @@ class HTTPChecker:
                 )
                 with closing(transport.handle_request(httpx.Request("GET", current))) as response:
                     observed_at = cast(datetime, response.extensions["wma_headers_at"])
-                    headers = _safe_headers(response.headers)
                     body = cast(Body, response.extensions["wma_body"])
+                    kind = media_type(response.headers)
+                    if response.status_code not in REDIRECT_CODES:
+                        final_origin, final_status = current_origin, response.status_code
+                        redirect = "followed" if index else "not_redirected"
+                    headers = _safe_headers(response.headers)
                     if response.status_code in REDIRECT_CODES:
-                        downgrade = False if downgrade is None else downgrade
                         redirect, next_url, redirect_target = _redirect(
                             url,
                             cast(list[str], response.extensions["wma_locations"]),
@@ -389,19 +471,25 @@ class HTTPChecker:
                                 ProbeStatus.PARTIAL,
                                 _web.error("redirect_" + redirect),
                             )
-                        elif current_scheme == "https" and next_url.startswith("http:"):
-                            downgrade = True
                     else:
-                        final_origin, final_status = current_origin, response.status_code
-                        redirect = "followed" if index else "not_redirected"
                         status, problem = ProbeStatus.COMPLETE, None
-                        if body.outcome in {"error", "truncated", "unsupported"}:
+                        if body.outcome in {
+                            "error",
+                            "truncated",
+                            "unsupported",
+                            "unknown_content_type",
+                        }:
                             status = ProbeStatus.PARTIAL
                             problem = (
                                 _problem(body.error)[1]
                                 if body.error
-                                else _web.error("unsupported_content_encoding")
+                                else _web.error(
+                                    "unknown_content_type"
+                                    if body.outcome == "unknown_content_type"
+                                    else "unsupported_content_encoding"
+                                )
                             )
+                        hop_budget.require_remaining()
                         if body.content is not None:
                             artifact = self._artifact(
                                 probe_id,
@@ -412,15 +500,25 @@ class HTTPChecker:
                                 response,
                                 body,
                             )
+                            hop_budget.require_remaining()
+                    hop_budget.require_remaining()
             except CancelledError:
                 raise
             except Exception as exc:
                 status, problem = _problem(exc)
                 if response is not None or any(hop.status_code is not None for hop in hops):
                     status = ProbeStatus.PARTIAL
+                if body.content is not None and (isinstance(exc, TimeoutError) or artifact is None):
+                    artifact = None
+                    omission = (
+                        "deadline" if isinstance(exc, TimeoutError) else "construction_failed"
+                    )
                 if index and response is None and isinstance(exc, DestinationDenied):
                     redirect = "blocked"
-            content_types = [h.value for h in headers if h.name == "content-type"]
+                if next_url is not None:
+                    next_url = None
+                    redirect = "unknown"
+
             encodings = [h.value for h in headers if h.name == "content-encoding"]
             lengths = [h.value for h in headers if h.name == "content-length"]
             verified = None
@@ -430,7 +528,8 @@ class HTTPChecker:
                 elif problem is not None and problem.code == "tls_verification_failed":
                     verified = False
             hops.append(
-                HTTPHop(
+                _web.construct(
+                    HTTPHop,
                     hop_id=hop_id,
                     origin=current_origin,
                     url_id=url_id,
@@ -438,24 +537,38 @@ class HTTPChecker:
                     observed_at=observed_at,
                     duration_ms=_web.elapsed(budget, hop_start),
                     headers=headers,
-                    content_type=content_types[0] if len(content_types) == 1 else None,
+                    content_type=kind,
                     content_encoding=encodings[0] if len(encodings) == 1 else None,
                     content_length=int(lengths[0]) if len(lengths) == 1 else None,
                     peer=trace.peer,
                     tls_verified=verified,
+                    tls_policy_version=TLS_POLICY if current.scheme == "https" else None,
                     trust_store_version=trace.trust_store_version,
                     trust_store_sha256=trace.trust_store_sha256,
                     redirect_target=redirect_target,
                     body_outcome=body.outcome,
                     artifact_id=artifact.artifact_id if artifact else None,
+                    artifact_omission=omission,
                     error=problem if next_url is None else None,
                 )
             )
             if next_url is None:
+                if status == ProbeStatus.COMPLETE and not hop_budget.remaining():
+                    status, problem = _problem(TimeoutError())
+                    status = ProbeStatus.PARTIAL
+                    hops[-1] = hops[-1].model_copy(
+                        update={
+                            "error": problem,
+                            "artifact_id": None,
+                            "artifact_omission": "deadline" if artifact is not None else None,
+                        }
+                    )
+                    artifact = None
                 break
             url = next_url
             seen.add(url)
-        return HTTPProbe(
+        return _web.construct(
+            HTTPProbe,
             probe_id=probe_id,
             initial_origin=origin,
             hostname=host,
@@ -467,7 +580,14 @@ class HTTPChecker:
             final_origin=final_origin,
             final_status_code=final_status,
             redirect_outcome=redirect,
-            downgrade=downgrade,
+            downgrade=(
+                any(
+                    a.origin.startswith("https:") and b.origin.startswith("http:")
+                    for a, b in zip(hops, hops[1:])
+                )
+                if any(hop.status_code in REDIRECT_CODES for hop in hops)
+                else None
+            ),
             error=problem,
         ), artifact
 
@@ -485,7 +605,8 @@ class HTTPChecker:
         kind = media_type(response.headers)
         assert raw is not None and kind in HTML_TYPES
         charset = _CHARSET.search(response.headers["content-type"])
-        return HttpArtifact(
+        return _web.construct(
+            HttpArtifact,
             artifact_id=uuid4(),
             probe_id=probe_id,
             hop_id=hop_id,

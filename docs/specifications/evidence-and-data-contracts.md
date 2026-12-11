@@ -62,3 +62,5 @@ ValidatedDomain accepted in M03; DNSRecord/DNSResult accepted in M04; HttpArtifa
 
 ## M05 typed extensions
 [HTTPResult/HttpArtifact](tools/T03-http-checker.md), [TLSResult/CertificateResult](tools/T04-tls-checker.md). Reuse M02 envelope and M04 resolver/authorization provenance; no serialized reusable proof. Verified and diagnostic certificate attempts separate. Private bounded artifacts; independent review and human acceptance pending.
+
+HTTP and TLS evidence use tool IDs T03 and T04. Evidence includes resolver identity and applied policy/configuration versions, observation IDs, and TLS policy and trust-store version and hash where applicable. Peer proof identifiers refer to resolution observations. HTTP redirect/body assessments and calculated certificate lifetime use inferred evidence with supporting observation IDs. A verified TLS outcome records the configured OpenSSL check. Other certificate and transport observations retain their own evidence classification.

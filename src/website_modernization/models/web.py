@@ -1,5 +1,8 @@
+from __future__ import annotations
+
+from collections.abc import Iterable
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, model_validator
@@ -12,8 +15,10 @@ from ..network.policy import (
     TimeoutSeconds,
     address_disposition,
     checked_hostname,
+    require_resolver,
 )
 from .common import UtcDatetime
+from .domain import WebScheme
 from .tool import ToolError, ToolRequest
 
 
@@ -27,6 +32,27 @@ def _origin(value: str) -> str:
 
 type WebOrigin = Annotated[str, AfterValidator(_origin)]
 type WebHostname = Annotated[str, AfterValidator(checked_hostname)]
+
+
+WEB_SCHEMES: tuple[WebScheme, WebScheme] = ("http", "https")
+TLS_POLICY: Literal["1.0"] = "1.0"
+
+
+def web_hosts(hostname: str, domain: str) -> tuple[str, ...]:
+    if hostname != domain and not hostname.endswith("." + domain):
+        raise ValueError("Hostname must belong to its registrable domain.")
+    if hostname in {domain, "www." + domain}:
+        return domain, "www." + domain
+    return (hostname,)
+
+
+def distinct_proofs(peers: Iterable[PeerObservation]) -> None:
+    seen: set[UUID] = set()
+    for peer in peers:
+        identifiers = {peer.resolution_id, *peer.query_ids}
+        if len(identifiers) != 3 or seen & identifiers:
+            raise ValueError("Connection provenance must be distinct.")
+        seen.update(identifiers)
 
 
 class WebRequest(ToolRequest):
@@ -82,6 +108,17 @@ class WebProbe(WebModel):
     duration_ms: int = Field(ge=0)
     error: ToolError | None = None
 
+    @model_validator(mode="after")
+    def check_status(self) -> Self:
+        if self.status in {ProbeStatus.COMPLETE, ProbeStatus.SKIPPED_BUDGET}:
+            if self.error is not None:
+                raise ValueError("Complete or skipped probes cannot report an error.")
+        elif self.error is None:
+            raise ValueError("Incomplete probes require an error.")
+        if self.status == ProbeStatus.SKIPPED_BUDGET and self.duration_ms:
+            raise ValueError("Skipped probes cannot report elapsed work.")
+        return self
+
 
 class WebInventory[P: WebProbe](WebModel):
     hostname: WebHostname
@@ -100,6 +137,14 @@ class WebInventory[P: WebProbe](WebModel):
 
     @model_validator(mode="after")
     def reconcile(self) -> Self:
+        web_hosts(self.hostname, self.registrable_domain)
+        require_resolver(self.resolver, True)
+        if any(
+            first.status == ProbeStatus.SKIPPED_BUDGET
+            and second.status != ProbeStatus.SKIPPED_BUDGET
+            for first, second in zip(self.probes, self.probes[1:])
+        ):
+            raise ValueError("Budget-skipped probes must end the plan.")
         completed = sum(probe.status == ProbeStatus.COMPLETE for probe in self.probes)
         skipped = sum(probe.status == ProbeStatus.SKIPPED_BUDGET for probe in self.probes)
         planned = len(self.probes)

@@ -1,4 +1,5 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from concurrent.futures import CancelledError
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -7,7 +8,7 @@ from pydantic import BaseModel, JsonValue
 
 from ..models.evidence import Evidence, EvidenceType, VerificationStatus
 from ..models.tool import ToolError, ToolRequest, ToolResult, ToolStatus
-from ..models.web import PeerObservation, ProbeStatus, WebProbe, WebRequest
+from ..models.web import PeerObservation, ProbeStatus, WebProbe, WebRequest, web_hosts
 from ..network.budget import Budget
 from ..network.destination import DestinationAuthorizer
 from ..network.policy import (
@@ -44,9 +45,7 @@ class Plan:
 
     @property
     def hosts(self) -> tuple[str, ...]:
-        if self.hostname in {self.domain, "www." + self.domain}:
-            return self.domain, "www." + self.domain
-        return (self.hostname,)
+        return web_hosts(self.hostname, self.domain)
 
 
 def validated_identity(target: str, budget: Budget) -> tuple[str, str, UUID]:
@@ -157,7 +156,27 @@ def envelope[D: BaseModel](
     )
 
 
+def construct[M: BaseModel](model: type[M], **fields: object) -> M:
+    """Retry validation of captured data once without replaying network operations."""
+    try:
+        return model(**fields)
+    except CancelledError:
+        raise
+    except Exception:
+        return model.model_validate(fields)
+
+
+def construction_problem[D: BaseModel](
+    result: ToolResult[D], code: str, *, retryable: bool = False
+) -> None:
+    if not any(item.code == code for item in result.errors):
+        result.errors.append(error(code, retryable=retryable))
+    if result.status == ToolStatus.SUCCESS:
+        result.status = ToolStatus.PARTIAL
+
+
 def facts(
+    plan: Plan,
     subject: str,
     source: str,
     observed: datetime,
@@ -168,11 +187,25 @@ def facts(
     *,
     mode: str | None = None,
     trust_store: str | None = None,
-    verified: bool = False,
+    trust_store_version: str | None = None,
+    trust_store_sha256: str | None = None,
+    tls_policy_version: str | None = None,
+    inferred: Mapping[str, tuple[str, ...]] | None = None,
+    verified: frozenset[str] = frozenset(),
 ) -> list[Evidence]:
     details: dict[str, JsonValue] = {
         "probe_id": str(probe_id),
         "observation_id": str(item_id),
+        "attempt_id" if mode is not None else "hop_id": str(item_id),
+        "t01_execution_id": str(plan.t01_id),
+        "policy_version": POLICY_VERSION,
+        "config_version": CONFIG_VERSION,
+        "resolver_address": plan.resolver.address,
+        "resolver_port": plan.resolver.port,
+        "resolver_source": plan.resolver.source,
+        "tls_policy_version": tls_policy_version,
+        "trust_store_version": trust_store_version,
+        "trust_store_sha256": trust_store_sha256,
         "resolution_id": str(peer.resolution_id) if peer else None,
         "query_ids": [str(item) for item in peer.query_ids] if peer else None,
         "peer_ip": peer.peer_ip if peer else None,
@@ -180,21 +213,39 @@ def facts(
         "mode": mode,
         "trust_store": trust_store,
     }
-    return [
+    inferred = inferred or {}
+    observations = [
         Evidence(
             evidence_id=uuid4(),
             subject=subject,
             attribute=attribute,
             value=value,
-            evidence_type=EvidenceType.OBSERVED if value is not None else EvidenceType.UNKNOWN,
+            evidence_type=(
+                EvidenceType.UNKNOWN
+                if value is None
+                else EvidenceType.INFERRED
+                if attribute in inferred
+                else EvidenceType.OBSERVED
+            ),
             source=source,
             observed_at=observed.astimezone(UTC),
             verification_status=(
                 VerificationStatus.VERIFIED
-                if verified and value is not None
+                if attribute in verified and value is True
                 else VerificationStatus.UNVERIFIED
             ),
             details=details,
         )
         for attribute, value in fields.items()
     ]
+    supporting = {
+        item.attribute: item.evidence_id
+        for item in observations
+        if item.evidence_type == EvidenceType.OBSERVED
+    }
+    for item in observations:
+        if item.evidence_type == EvidenceType.INFERRED:
+            item.supporting_evidence_ids = [
+                supporting[name] for name in inferred[item.attribute] if name in supporting
+            ]
+    return observations

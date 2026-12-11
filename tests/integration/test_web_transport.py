@@ -316,7 +316,10 @@ def test_t13_redirect_limit_and_downgrade(tmp_path):
 
 @pytest.mark.parametrize("status", [200, 304, 403, 429, 500])
 def test_t14_statuses_are_observations(status):
-    wire = fixture.Wire(f"HTTP/1.1 {status} Status\r\nContent-Length: 0\r\n\r\n".encode())
+    wire = fixture.Wire(
+        f"HTTP/1.1 {status} Status\r\nContent-Type: text/plain\r\n"
+        "Content-Length: 0\r\n\r\n".encode()
+    )
     result = http([wire, fixture.Wire(connect_error=OSError())])
     assert result.data.probes[0].final_status_code == status and len(wire.writes) == 1
     assert result.data.probes[0].status == "complete" and result.status == "partial"
@@ -341,7 +344,7 @@ def test_t16_header_body_and_handshake_deadlines(tmp_path):
     assert slow.timeouts[-1] < slow.timeouts[0] and not handshake.writes
     clock = fixture.Clock()
     headers = b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n"
-    drip = fixture.Wire(headers + b"z" * 100000, clock=clock, delay=2, segment=len(headers))
+    drip = fixture.Wire(headers + b"z" * 200000, clock=clock, delay=2, segment=len(headers))
     result = http([drip, fixture.Wire(connect_error=OSError())], clock=clock)
     first = result.data.probes[0]
     assert first.status == "partial" and first.error.code == "operation_timeout"
@@ -441,16 +444,16 @@ def test_t19_t20_t34_private_artifacts_no_secondary_requests(tmp_path):
 
 
 def test_t21_trim_newest_artifact(monkeypatch, tmp_path):
-    monkeypatch.setattr(http_checker, "MAX_HTTP_OUTPUT", 16_000)
+    monkeypatch.setattr(http_checker, "MAX_HTTP_OUTPUT", 32_000)
     ca, server, _ = fixture.certificate_fixture(tmp_path)
     raw = (
-        b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 10000\r\n\r\n"
-        + b"z" * 10000
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 20000\r\n\r\n"
+        + b"z" * 20000
     )
     result = http([fixture.Wire(fixture.RESPONSE), fixture.Wire(raw, context=server)], ca)
     assert result.data.artifacts_omitted and result.data.completed_count == 1
     assert result.data.probes[1].hops[0].artifact_id is None and len(result.data.artifacts) == 1
-    assert len(result.model_dump_json().encode()) + 1 <= 16_000
+    assert len(result.model_dump_json().encode()) + 1 <= 32_000
 
 
 @pytest.mark.parametrize(
@@ -571,7 +574,7 @@ def test_t29_unexpected_exceptions_cleanup_and_cancellation(tmp_path, monkeypatc
     monkeypatch.setattr(http_checker, "_evidence", broken_evidence)
     result = http([fixture.Wire(OK), fixture.Wire(OK, context=server)], ca)
     assert result.status == "partial" and result.data.completed_count == 2
-    assert result.errors[0].code == "internal_error"
+    assert result.errors[0].code == "evidence_construction_failed"
 
 
 @pytest.mark.parametrize("command", ["http", "tls"])
@@ -639,3 +642,340 @@ def test_t19_oversized_content_type_retains_status_without_artifact():
     first = result.data.probes[0]
     assert first.final_status_code == 200 and result.status == "partial"
     assert first.hops[0].content_type is None and not result.data.artifacts
+
+
+@pytest.mark.parametrize(
+    "content_type",
+    [
+        b"",
+        b"Content-Type: invalid\r\n",
+        b"Content-Type: text/*\r\n",
+        b"Content-Type: text/plain; charset=\r\n",
+        b"Content-Type: text/plain; charset=utf-8; charset=latin-1\r\n",
+        b"Content-Type: text/plain, text/html\r\n",
+        b"Content-Type: text/plain\r\nContent-Type: text/html\r\n",
+        b"Content-Type: text/html\r\nContent-Type: text/html\r\n",
+    ],
+)
+def test_review_unknown_content_type_preserves_status_without_sniffing(content_type):
+    response = b"HTTP/1.1 200 OK\r\n" + content_type + b"Content-Length: 6\r\n\r\n<html>"
+    wire = fixture.Wire(response, segment=response.index(b"<html>"))
+    result = http([wire, fixture.Wire(connect_error=OSError())])
+    probe = result.data.probes[0]
+    hop = probe.hops[0]
+    assert probe.final_status_code == 200 and probe.status == "partial"
+    assert hop.body_outcome == "unknown_content_type" and hop.content_type is None
+    assert hop.error.code == "unknown_content_type" and not result.data.artifacts
+    assert wire.offset == len(response) - 6
+
+
+def assert_rejected(model, payload, path, value):
+    current = payload
+    for part in path[:-1]:
+        current = current[part]
+    current[path[-1]] = value
+    with pytest.raises(ValidationError):
+        model(**payload)
+    with pytest.raises(ValidationError):
+        model.model_validate_json(json.dumps(payload))
+
+
+@pytest.mark.parametrize(
+    "path,value",
+    [
+        (("registrable_domain",), "unrelated.example.org"),
+        (("probes", 0, "hostname"), "example.com"),
+        (("probes", 0, "initial_origin"), "https://shop.example.com"),
+        (("probes", 0, "hops", 0, "origin"), "http://other.example.com"),
+        (("probes", 0, "hops", 0, "body_outcome"), "not_html"),
+        (("probes", 0, "hops", 0, "artifact_id"), None),
+        (("probes", 0, "hops", 0, "content_type"), "invalid"),
+        (
+            ("probes", 0, "hops", 0, "error"),
+            {"code": "invalid", "message": "Safe.", "retryable": False},
+        ),
+        (("probes", 1, "hops", 0, "tls_policy_version"), None),
+        (("probes", 1, "hops", 0, "trust_store_sha256"), None),
+        (("probes", 0, "status"), "skipped_budget"),
+        (("probes", 0, "status"), "transport_error"),
+        (("artifacts_omitted",), True),
+        (("resolver", "address"), "127.0.0.1"),
+    ],
+)
+def test_review_http_rejects_inconsistent_contracts(tmp_path, path, value):
+    ca, server, _ = fixture.certificate_fixture(tmp_path)
+    result = http([fixture.Wire(fixture.RESPONSE), fixture.Wire(OK, context=server)], ca)
+    assert_rejected(HTTPResult, result.data.model_dump(mode="json"), path, value)
+
+
+@pytest.mark.parametrize(
+    "path,value",
+    [
+        (("registrable_domain",), "unrelated.example.org"),
+        (("probes", 0, "hostname"), "another.example.com"),
+        (("probes", 0, "verified_attempt", "tls_handshake_completed"), True),
+        (("probes", 0, "verified_attempt", "peer", "peer_port"), None),
+        (("probes", 0, "verified_attempt", "trust_store_version"), None),
+        (("probes", 0, "verified_attempt", "verification_passed"), None),
+        (("probes", 0, "diagnostic_attempt", "verification_passed"), True),
+        (("probes", 0, "diagnostic_attempt", "certificate"), None),
+        (("probes", 0, "diagnostic_attempt", "cipher"), None),
+        (("probes", 0, "diagnostic_outcome"), "disabled"),
+        (("probes", 0, "tls_available"), None),
+        (("probes", 0, "status"), "partial"),
+    ],
+)
+def test_review_tls_rejects_inconsistent_contracts(tmp_path, path, value):
+    ca, server, _ = fixture.certificate_fixture(tmp_path, "untrusted")
+    result = tls([fixture.Wire(context=server), fixture.Wire(context=server)], ca)
+    assert_rejected(TLSResult, result.data.model_dump(mode="json"), path, value)
+
+
+def test_review_rejects_reordered_plans_and_reused_provenance(tmp_path):
+    ca, server, _ = fixture.certificate_fixture(tmp_path, "untrusted")
+    result = tls([fixture.Wire(context=server), fixture.Wire(context=server)], ca)
+    payload = result.data.model_dump(mode="json")
+    query_ids = payload["probes"][0]["verified_attempt"]["peer"]["query_ids"]
+    assert_rejected(
+        TLSResult,
+        payload,
+        ("probes", 0, "diagnostic_attempt", "peer", "query_ids"),
+        query_ids,
+    )
+    ca, server, _ = fixture.certificate_fixture(tmp_path)
+    result = http([fixture.Wire(OK), fixture.Wire(OK, context=server)], ca)
+    data = result.data.model_dump(mode="json")
+    assert_rejected(HTTPResult, data, ("probes",), data["probes"][::-1])
+
+
+def test_review_http_processing_deadline_at_artifact_and_header_boundaries(tmp_path, monkeypatch):
+    clock = fixture.Clock()
+    ca, server, _ = fixture.certificate_fixture(tmp_path)
+    original = http_checker.HTTPChecker._artifact
+
+    def slow_artifact(*args):
+        artifact = original(*args)
+        clock.advance(11)
+        return artifact
+
+    monkeypatch.setattr(http_checker.HTTPChecker, "_artifact", staticmethod(slow_artifact))
+    result = http(
+        [fixture.Wire(fixture.RESPONSE), fixture.Wire(OK, context=server)], ca, clock=clock
+    )
+    first, second = result.data.probes
+    assert first.final_status_code == 200 and first.error.code == "operation_timeout"
+    assert (
+        first.hops[0].body_outcome == "complete" and first.hops[0].artifact_omission == "deadline"
+    )
+    assert result.data.artifacts_omitted and not result.data.artifacts
+    assert result.status == "partial" and second.status == "complete"
+
+    safe_headers = http_checker._safe_headers
+
+    def slow_headers(headers):
+        if "content-type" in headers:
+            clock.advance(11)
+        return safe_headers(headers)
+
+    monkeypatch.setattr(http_checker, "_safe_headers", slow_headers)
+    wire = fixture.Wire(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 0\r\n\r\n")
+    result = http([wire, fixture.Wire(OK, context=server)], ca, clock=clock)
+    first = result.data.probes[0]
+    assert first.final_status_code == 200 and first.error.code == "operation_timeout"
+    assert first.hops[0].content_type == "text/plain" and first.hops[0].body_outcome == "not_html"
+
+
+def test_review_total_deadline_after_valid_observations(tmp_path, monkeypatch):
+    clock = fixture.Clock()
+    ca, server, _ = fixture.certificate_fixture(tmp_path)
+    original = http_checker._web.construct
+
+    def slow_inventory(model, **fields):
+        result = original(model, **fields)
+        if model is HTTPResult:
+            clock.advance(61)
+        return result
+
+    monkeypatch.setattr(http_checker._web, "construct", slow_inventory)
+    result = http([fixture.Wire(OK), fixture.Wire(OK, context=server)], ca, clock=clock)
+    assert result.status == "partial" and result.errors[0].code == "final_processing_timeout"
+    assert result.data.completed_count == 2
+
+
+def test_review_http_preserves_earlier_and_later_probes_on_model_failure(tmp_path, monkeypatch):
+    ca, server, _ = fixture.certificate_fixture(tmp_path, hostname="example.com")
+    original = http_checker._web.construct
+
+    def fail_probe(model, **fields):
+        if model is http_checker.HTTPProbe and fields["initial_origin"] == "https://example.com":
+            raise ValueError("private diagnostic detail")
+        return original(model, **fields)
+
+    monkeypatch.setattr(http_checker._web, "construct", fail_probe)
+    wires = [
+        fixture.Wire(OK),
+        fixture.Wire(OK, context=server),
+        fixture.Wire(OK),
+        fixture.Wire(connect_error=OSError()),
+    ]
+    with fixture.Boundary(wires, ca):
+        result = http_checker.HTTPChecker(fixture.Resolver()).execute(
+            HTTPRequest(target="example.com", **OPTIONS)
+        )
+    assert [p.status for p in result.data.probes] == [
+        "complete",
+        "transport_error",
+        "complete",
+        "transport_error",
+    ]
+    assert result.data.probes[1].error.code == "probe_construction_failed"
+    assert "private diagnostic detail" not in result.model_dump_json()
+    assert all(w.closed for w in wires)
+
+
+def test_review_tls_preserves_verified_failure_if_diagnostic_model_fails(tmp_path, monkeypatch):
+    ca, server, _ = fixture.certificate_fixture(tmp_path, "untrusted")
+    original = tls_checker._web.construct
+
+    def fail_diagnostic(model, **fields):
+        if model is tls_checker.TLSAttempt and fields["mode"] == "diagnostic":
+            raise ValueError("private diagnostic detail")
+        return original(model, **fields)
+
+    monkeypatch.setattr(tls_checker._web, "construct", fail_diagnostic)
+    result = tls([fixture.Wire(context=server), fixture.Wire(context=server)], ca)
+    probe = result.data.probes[0]
+    assert probe.status == "partial" and probe.diagnostic_outcome == "construction_failed"
+    assert probe.error.code == "attempt_construction_failed"
+    assert probe.verified_attempt.verification_passed is False and probe.diagnostic_attempt is None
+    assert "private diagnostic detail" not in result.model_dump_json()
+
+
+@pytest.mark.parametrize("kind", ["http", "tls"])
+def test_review_late_inventory_and_evidence_failure_keeps_observations(tmp_path, monkeypatch, kind):
+    ca, server, _ = fixture.certificate_fixture(tmp_path)
+    mod, model = (http_checker, HTTPResult) if kind == "http" else (tls_checker, TLSResult)
+    original = mod._web.construct
+    count = 0
+
+    def fail_inventory(actual, **fields):
+        nonlocal count
+        if actual is model:
+            count += 1
+            raise ValueError("private diagnostic detail")
+        return original(actual, **fields)
+
+    monkeypatch.setattr(mod._web, "construct", fail_inventory)
+    wires = (
+        [fixture.Wire(OK), fixture.Wire(OK, context=server)]
+        if kind == "http"
+        else [
+            fixture.Wire(context=server),
+        ]
+    )
+    with fixture.Boundary(wires, ca):
+        if kind == "http":
+            result = mod.HTTPChecker(fixture.Resolver()).execute(
+                HTTPRequest(target=fixture.TARGET, **OPTIONS)
+            )
+        else:
+            result = mod.TLSChecker(fixture.Resolver()).execute(
+                TLSRequest(target=fixture.TARGET, **OPTIONS)
+            )
+    assert count == 1 and result.status == "partial" and result.data is None
+    assert result.evidence and result.errors[0].code == "inventory_construction_failed"
+    assert "private diagnostic detail" not in result.model_dump_json()
+    assert all(w.closed for w in wires)
+
+
+def test_review_constructor_retry_does_not_repeat_network(tmp_path, monkeypatch):
+    ca, server, _ = fixture.certificate_fixture(tmp_path)
+    original = http_checker.HTTPProbe.__init__
+    calls = 0
+
+    def fail_init(self, **fields):
+        nonlocal calls
+        calls += 1
+        if fields["scheme"] == "https":
+            raise ValueError("private diagnostic detail")
+        original(self, **fields)
+
+    monkeypatch.setattr(http_checker.HTTPProbe, "__init__", fail_init)
+    resolver = fixture.Resolver()
+    result = http([fixture.Wire(OK), fixture.Wire(OK, context=server)], ca, resolver=resolver)
+    assert result.status == "success" and result.data.completed_count == 2
+    assert calls == 2 and len(resolver.calls) == 4
+
+
+def test_review_evidence_provenance_and_verification_semantics(tmp_path):
+    ca, server, _ = fixture.certificate_fixture(tmp_path)
+    result = http([fixture.Wire(OK), fixture.Wire(OK, context=server)], ca)
+    assert result.tool_name == "T03"
+    secure = result.data.probes[1].hops[0]
+    (verified,) = [item for item in result.evidence if item.verification_status.value == "verified"]
+    assert verified.attribute == "http.tls_verified" and verified.details["hop_id"] == str(
+        secure.hop_id
+    )
+    assert verified.details["trust_store_sha256"] == secure.trust_store_sha256
+
+    t = tls([fixture.Wire(context=server)], ca)
+    assert t.tool_name == "T04"
+    attempt = t.data.probes[0].verified_attempt
+    for item in t.evidence:
+        details = item.details
+        assert (
+            details["policy_version"]
+            == details["config_version"]
+            == details["tls_policy_version"]
+            == "1.0"
+        )
+        assert details["resolver_address"] == "9.9.9.9" and details["resolver_port"] == 53
+        assert details["attempt_id"] == str(attempt.attempt_id)
+        assert details["resolution_id"] == str(attempt.peer.resolution_id)
+        assert details["trust_store_version"] == attempt.trust_store_version
+        assert details["trust_store_sha256"] == attempt.trust_store_sha256
+        if item.attribute != "tls.verification_passed":
+            assert item.verification_status.value == "unverified"
+        if item.attribute in {"tls.certificate.expired", "tls.certificate.days_until_expiry"}:
+            assert item.evidence_type.value == "inferred"
+            assert set(item.supporting_evidence_ids) <= {fact.evidence_id for fact in t.evidence}
+            assert item.supporting_evidence_ids
+
+
+def test_review_attempt_evidence_failure_keeps_independent_attempt(tmp_path, monkeypatch):
+    ca, server, _ = fixture.certificate_fixture(tmp_path, "untrusted")
+    original = tls_checker._attempt_evidence
+
+    def fail_verified(plan, probe, attempt):
+        if attempt.mode == "verified":
+            raise ValueError("private diagnostic detail")
+        return original(plan, probe, attempt)
+
+    monkeypatch.setattr(tls_checker, "_attempt_evidence", fail_verified)
+    result = tls([fixture.Wire(context=server), fixture.Wire(context=server)], ca)
+    assert result.status == "partial" and result.data.completed_count == 1
+    assert {item.details["mode"] for item in result.evidence} == {"diagnostic"}
+    assert result.errors[0].code == "evidence_construction_failed"
+    assert "private diagnostic detail" not in result.model_dump_json()
+
+
+@pytest.mark.parametrize("interrupt", [CancelledError, KeyboardInterrupt])
+def test_review_attempt_construction_propagates_interruptions(tmp_path, monkeypatch, interrupt):
+    ca, server, _ = fixture.certificate_fixture(tmp_path, "untrusted")
+    original = tls_checker.TLSAttempt.__init__
+
+    def interrupted(self, **fields):
+        if fields["mode"] == "diagnostic":
+            raise interrupt()
+        original(self, **fields)
+
+    monkeypatch.setattr(tls_checker.TLSAttempt, "__init__", interrupted)
+    wires = [fixture.Wire(context=server), fixture.Wire(context=server)]
+    with fixture.Boundary(wires, ca), pytest.raises(interrupt):
+        tls_checker.TLSChecker(fixture.Resolver()).execute(
+            TLSRequest(
+                target=fixture.TARGET,
+                **OPTIONS,
+            )
+        )
+    assert all(wire.closed for wire in wires)

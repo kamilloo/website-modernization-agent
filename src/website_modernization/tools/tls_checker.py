@@ -115,11 +115,12 @@ def _certificate(der: bytes, observed: datetime) -> CertificateResult:
     )
 
 
-def _attempt_evidence(probe: TLSProbe, attempt: TLSAttempt) -> list[Evidence]:
+def _attempt_evidence(plan: _web.Plan, probe: TLSProbe, attempt: TLSAttempt) -> list[Evidence]:
     cert = attempt.certificate
     return _web.facts(
+        plan,
         probe.hostname,
-        "tls_checker",
+        "T04",
         attempt.observed_at,
         probe.probe_id,
         attempt.attempt_id,
@@ -142,7 +143,14 @@ def _attempt_evidence(probe: TLSProbe, attempt: TLSAttempt) -> list[Evidence]:
         },
         mode=attempt.mode,
         trust_store=attempt.trust_store,
-        verified=attempt.verification_passed is True,
+        trust_store_version=attempt.trust_store_version,
+        trust_store_sha256=attempt.trust_store_sha256,
+        tls_policy_version=attempt.tls_policy_version,
+        verified=frozenset({"tls.verification_passed"}),
+        inferred={
+            "tls.certificate.days_until_expiry": ("tls.certificate.not_after",),
+            "tls.certificate.expired": ("tls.certificate.not_after",),
+        },
     )
 
 
@@ -161,11 +169,27 @@ class TLSChecker:
     def execute(self, request: TLSRequest) -> ToolResult[TLSResult]:
         start = self._clock()
         budget = Budget(start + request.timeout, self._clock)
-        result = _web.envelope(ToolResult[TLSResult], "tls_checker", self._now())
+        result = _web.envelope(ToolResult[TLSResult], "T04", self._now())
         try:
             plan = _web.plan(request, self._resolver, budget)
             result.target = plan.hostname
-            probes = [self._probe(plan, host, budget, request.diagnostic) for host in plan.hosts]
+            probes: list[TLSProbe] = []
+            for host in plan.hosts:
+                try:
+                    probe = self._probe(plan, host, budget, request.diagnostic)
+                except CancelledError:
+                    raise
+                except Exception:
+                    probe = TLSProbe.model_validate(
+                        {
+                            "probe_id": uuid4(),
+                            "hostname": host,
+                            "status": ProbeStatus.TRANSPORT_ERROR,
+                            "duration_ms": 0,
+                            "error": _web.error("probe_construction_failed"),
+                        }
+                    )
+                probes.append(probe)
             result.status = _web.outcome(
                 probes,
                 any(
@@ -176,22 +200,34 @@ class TLSChecker:
                 budget,
             )
             inventory_counts = _web.counts(probes)
-            result.data = TLSResult(
-                hostname=plan.hostname,
-                registrable_domain=plan.domain,
-                t01_execution_id=plan.t01_id,
-                resolver=plan.resolver,
-                probes=tuple(probes),
-                inventory_complete=result.status == ToolStatus.SUCCESS,
-                **inventory_counts,
-            )
-            result.evidence = [
-                detail
-                for probe in probes
-                for attempt in (probe.verified_attempt, probe.diagnostic_attempt)
-                if attempt is not None
-                for detail in _attempt_evidence(probe, attempt)
-            ]
+            evidence_failed = False
+            for probe in probes:
+                for attempt in (probe.verified_attempt, probe.diagnostic_attempt):
+                    if attempt is None:
+                        continue
+                    try:
+                        result.evidence.extend(_attempt_evidence(plan, probe, attempt))
+                    except CancelledError:
+                        raise
+                    except Exception:
+                        evidence_failed = True
+            try:
+                result.data = _web.construct(
+                    TLSResult,
+                    hostname=plan.hostname,
+                    registrable_domain=plan.domain,
+                    t01_execution_id=plan.t01_id,
+                    resolver=plan.resolver,
+                    probes=tuple(probes),
+                    inventory_complete=result.status == ToolStatus.SUCCESS,
+                    **inventory_counts,
+                )
+            except CancelledError:
+                raise
+            except Exception:
+                _web.construction_problem(result, "inventory_construction_failed")
+            if evidence_failed:
+                _web.construction_problem(result, "evidence_construction_failed")
             if len(result.model_dump_json().encode("utf-8")) + 1 > MAX_TLS_OUTPUT:
                 result.data, result.evidence = None, []
                 _web.rejected(result, ValueError())
@@ -220,8 +256,22 @@ class TLSChecker:
             )
         first, status = self._attempt(plan, host, budget.limit(10), "verified")
         second = None
-        if first.verification_passed is False and diagnostic and budget.remaining():
-            second, status = self._attempt(plan, host, budget.limit(10), "diagnostic")
+        diagnostic_outcome = "not_eligible"
+        diagnostic_error = None
+        if first.verification_passed is False:
+            if not diagnostic:
+                diagnostic_outcome = "disabled"
+            elif not budget.remaining():
+                diagnostic_outcome = "skipped_budget"
+            else:
+                try:
+                    second, status = self._attempt(plan, host, budget.limit(10), "diagnostic")
+                    diagnostic_outcome = "attempted"
+                except CancelledError:
+                    raise
+                except Exception:
+                    diagnostic_outcome = "construction_failed"
+                    diagnostic_error = _web.error("attempt_construction_failed")
         available = first.tls_handshake_completed is True or (
             second is not None and second.tls_handshake_completed is True
         )
@@ -230,15 +280,17 @@ class TLSChecker:
         problem = (
             (second.error if second else first.error) if status != ProbeStatus.COMPLETE else None
         )
-        return TLSProbe(
+        return _web.construct(
+            TLSProbe,
             probe_id=probe_id,
             hostname=host,
             status=status,
             duration_ms=_web.elapsed(budget, start),
             verified_attempt=first,
             diagnostic_attempt=second,
+            diagnostic_outcome=diagnostic_outcome,
             tls_available=True if available else None,
-            error=problem,
+            error=diagnostic_error or problem,
         )
 
     def _attempt(
@@ -325,7 +377,8 @@ class TLSChecker:
                 )
             else:
                 status, problem = ProbeStatus.TRANSPORT_ERROR, _web.error("internal_error")
-        return TLSAttempt(
+        return _web.construct(
+            TLSAttempt,
             attempt_id=uuid4(),
             mode=mode,
             started_at=started_at,
