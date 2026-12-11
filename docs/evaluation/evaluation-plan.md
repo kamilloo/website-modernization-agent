@@ -20,3 +20,5 @@ Future experiment: deterministic audit vs single agent vs selective tool calling
 [Acceptance evidence](m02-acceptance.md): 96 tests passed, 419/419 statements covered in correction CI, synthetic import counts reconciled, installed wheel verified. No live website audit or benchmark performed.
 ## M03 results
 [Acceptance evidence](m03-acceptance.md): 218 tests passed, 770/774 statements (99%), offline first-use and installed-wheel verified. No live audit or batch performance benchmark. CR-M03-005: M07 benchmark; CR-M03-006: controlled PSL update procedure before M08 release. Both remain open.
+## M04 results
+[Acceptance](m04-acceptance.md): 382 tests, 1586/1626 statements (98%), synthetic DNS and adversarial policy/peer checks, installed wheel verified. No live DNS or real HTTP/TLS target connections. M05 must verify actual transport integration (CR-M04-009); CR-M04-008 controlled IP policy maintenance at M08. CR-M04-007 plain DNS limitation retained. Earlier M03 deferrals remain open.

@@ -23,5 +23,6 @@ Synthetic committed fixture: 2 groups, 4 input/accepted, 3 distinct raw, 1 dupli
 
 The domain CLI uses policy and configuration version `1.0` and a ten-second request budget. A timeout produces a redacted ToolResult with status `timeout` and a retryable `psl_timeout` error.
 
-## M04 extension — T02
+## M04 accepted extension — T02
 `uv run wma dns TARGET --resolver IP --allow-network [--output PATH] [--timeout SECONDS]` and module equivalent. Explicit numeric globally routable recursive resolver and network opt-in required; no default resolver or OS fallback. Missing opt-in/resolver blocks execution with safe structured result (exit 3); malformed supplied arguments exit 2. Default timeout 60s, max 120s, 5s/query. Stdout JSON only unless --output, then atomic private JSON and concise status/counts/path, no raw URL or records in logs. Exit 0 complete DNS inventory (including negatives), 3 partial or blocked, 1 failed/timeout/persistence, 2 invalid request. T01 preflight offline, no network if rejected; T02 query transport only, no direct target connection. No real DNS smoke in CI. Existing import/domain commands unchanged.
+M04 accepted; see [acceptance record](../evaluation/m04-acceptance.md). No HTTP/TLS CLI commands yet.

@@ -31,4 +31,6 @@ GAP-009 T01 detail, GAP-010 domain CLI extension and T01 dependency selection cr
 T01 portions of GAP-009/010 and related dependency evaluation completed; [M03 acceptance](../evaluation/m03-acceptance.md). Remaining tool specifications and later reports remain open. Next preparation: M04 safe network foundation and T02.
 
 ## M04 preparation
-GAP-009 T02 detail and network safety, GAP-010 DNS CLI, related dependency evaluation criteria prepared in [M04 specification](milestones/M04-dns-network-foundation.md); actual implementation and dependency verification pending. Preserve M03 deferrals.
+GAP-009 T02 detail and network safety, GAP-010 DNS CLI, related dependency evaluation criteria prepared in [M04 specification](milestones/M04-dns-network-foundation.md); implementation and documented dependency evaluation now accepted. Preserve M03 deferrals.
+## M04 closure
+T02 portions of GAP-009/010 and related network policy and dependency documentation accepted; [M04 review](../evaluation/m04-acceptance.md). Remaining T03/T04 detail and actual transport enforcement mandatory M05. Later tool/report specifications and historical gaps remain open.
