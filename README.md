@@ -150,7 +150,15 @@ Registration uses the registrable domain from T01. The shipped .pl mapping retur
 Technology analyzes a previously saved private `wma http` result offline. Findings cite the final origin and retained artifact. Confidence is heuristic and unknown means insufficient supported evidence. Both commands accept `--timeout` and `--output`. The defaults are 30 seconds for registration and 15 seconds for technology. Exit codes are 0 for success, 3 for partial/blocked/skipped, 1 for failed/timeout/persistence and 2 for invalid arguments.
 
 [M06 evaluation and limitations](docs/evaluation/m06-implementation.md) · [Synthetic ToolResult examples](docs/evaluation/m06-tool-examples.jsonl).
-M07 next: preserve batch-wide registry quota coordination, T05 blocked/skipped isolation and enclosing resolver/hop provenance. No live NASK access authorization.
 
-## Next technical milestone — M07
-[Milestone](docs/planning/milestones/M07-sequential-discovery.md) · [UC-001 workflow](docs/specifications/workflows/UC-001-sequential-candidate-discovery.md) · [Rules](docs/specifications/qualification-rules.md) · [Reports](docs/specifications/audit-batch-reports.md) · [Batch policy](docs/specifications/batch-execution-policy.md) · [Codex task](docs/tasks/M07-codex-task.md). Prepared, implementation pending. Registry live access remains blocked.
+## Sequential candidate discovery — M07 draft
+
+```bash
+uv run wma discover --input input/website_groups.example.json --output-dir output/discovery
+```
+
+Discovery runs offline by default. It imports grouped or flat JSON or CSV, validates each eligible occurrence and retains its group membership. It writes one private run directory, including decisions for invalid, unresolved, duplicate and out-of-scope occurrences. For an authorized assessment, supply both `--allow-network` and `--resolver IP`. The shipped NASK mapping remains unverified and blocks registry access before DNS.
+
+Use a new or empty operator-owned output directory. Reports are private and may reference sensitive source URLs and HTTP captures stored within the run. The defaults are 180 seconds per website and 1800 seconds per batch. Only a `CANDIDATE` decision produces a candidate report. The batch also retains review, negative and insufficient-data outcomes.
+
+[CLI and exit codes](docs/specifications/cli-specification.md) · [UC-001 workflow](docs/specifications/workflows/UC-001-sequential-candidate-discovery.md) · [Evaluation and review status](docs/evaluation/m07-implementation.md).

@@ -36,5 +36,22 @@ M04 accepted; see [acceptance record](../evaluation/m04-acceptance.md).
 ## M06 accepted CLI extensions
 Registration and technology commands implemented and verified offline; [acceptance](../evaluation/m06-acceptance.md). NASK access remains blocked before DNS, even with network opt-in, until separate operational approval. Technology remains offline. All previous commands retained.
 
-## M07 prepared command
-`uv run wma discover --input PATH --output-dir DIR [--allow-network --resolver IP] [--batch-timeout SECONDS] [--website-timeout SECONDS]`. Offline default, private run artifacts, proposed exit mapping in [task](../tasks/M07-codex-task.md). Prior commands unchanged.
+## M07 discovery command
+
+```bash
+uv run wma discover --input PATH --output-dir DIR
+uv run wma discover --input PATH --output-dir DIR --allow-network --resolver IP
+```
+
+Both invocations accept `--website-timeout` (default 180 seconds, maximum 300) and `--batch-timeout` (default 1800 seconds, maximum 7200). Timeouts must be positive and finite. `--resolver` requires `--allow-network`, and the resolver must be a permitted numeric IP for the existing resolver policy. The default opens no sockets. Network opt-in leaves the shipped registry access restriction in effect.
+
+`DIR` must be a new directory with an existing parent, or an empty operator-owned directory without group/world write access. Output paths reject symlink components. Discovery creates a UUID run subdirectory with mode 0700 and publishes each JSON file with mode 0600. A run becomes readable for replay when `run.json` contains a final batch reference. Stdout carries the run UUID, terminal state and import/candidate counts. See [the workflow](workflows/UC-001-sequential-candidate-discovery.md) for what the private files contain.
+
+| Code | Discovery result |
+|---|---|
+| 0 | A reconciled completed or empty run. Invalid targets, scope exclusions, negative decisions, insufficient evidence, expected offline blocks, expected registry-policy blocks and a T06 skip for missing captures can occur in a completed run. |
+| 1 | Fatal read, parse, batch input limit, persistence, integrity or internal run failure. A private checkpoint may exist without a final batch reference. |
+| 2 | Invalid CLI arguments, incompatible opt-in/resolver settings or malformed/out-of-range timeouts. |
+| 3 | A reconciled partial run due to rejected input rows, a tool execution exception, a failed/partial/timed-out assessment, unexpected tool block, or a workflow budget/storage/unique-host skip. The report preserves the original tool status and a separate qualification. Expected registry blocks and skips alone do not make a run partial. |
+
+Cancellation propagates to the caller. Any checkpoint still has an empty final batch reference. The Python replay API is `website_modernization.discovery.replay.replay(run_directory, audit_id)`. It validates the run and recomputes qualification offline from the pinned rule manifest.

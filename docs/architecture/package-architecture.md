@@ -95,3 +95,13 @@ T05 uses T01 preflight, the registry endpoint manifest, and the M05 socket/TLS p
 T06 consumes private T03 artifacts through a versioned typed envelope. It verifies retained bytes and provenance before applying original, pinned signatures with bounded HTMLParser callbacks. Findings and feature signals link to observations per final origin. See the [M06 implementation evaluation](../evaluation/m06-implementation.md).
 ## M06 accepted technical implementation
 [Acceptance](../evaluation/m06-acceptance.md). Registry adapter uses accepted M05 production transport path with pinned endpoint manifest and fail-closed access gate; no live NASK access. Offline technology consumes validated T03 artifacts, pinned original signatures, concrete envelopes. M07 must preserve enclosing resolver/hop and artifact/evidence references, isolate blocked/skipped T05, coordinate registry quotas. No M07 implementation yet.
+
+## M07 discovery composition
+
+`discovery.workflow` consumes the bounded S01 input snapshot, runs T01 on eligible occurrences and uses each canonical audited hostname as an audit key. Membership lives in the occurrence index, so a later duplicate does not rewrite the first audit. The workflow dispatches accepted T02–T06 entry points in order and gives each a bounded portion of the enclosing monotonic deadline. T03 and T04 perform their own destination authorization. T06 receives the observed T03 envelope.
+
+`discovery.quota` holds one coordinator for all groups in a run. Approved access would require a verified policy and a reservation for up to four registry transactions in addition to the current T05 process limiter. The shipped manifest is unverified and the executable has no verified operational quotas. Offline fixtures exercise the backoff and quota behavior.
+
+`discovery.contracts` defines the typed report and reference models. `discovery.observations` binds source evidence to its enclosing tool results. The pure evaluator in `discovery.qualification` computes scoped rule outcomes. `discovery.store` publishes bounded private files through POSIX descriptors. `discovery.replay` checks sizes, hashes, identities, provenance, decisions and count reconciliation before final manifest publication or offline replay.
+
+[UC-001 and report layout](../specifications/workflows/UC-001-sequential-candidate-discovery.md) · [Implementation, traceability and limitations](../evaluation/m07-implementation.md).
