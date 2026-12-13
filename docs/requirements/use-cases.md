@@ -19,3 +19,6 @@ UC-000–003 belong to Track A. Execution lifecycle described in UC-003 is a sep
 
 ## UC-001 M07 detailed specification
 [Workflow](../specifications/workflows/UC-001-sequential-candidate-discovery.md), [qualification](../specifications/qualification-rules.md), [reports](../specifications/audit-batch-reports.md), [batch policy](../specifications/batch-execution-policy.md). Proposed v1.0 thresholds and precedence; R04/R07 conservative disabled automatic match, R05 review only. No financial or migration claims.
+## UC-001 implementation acceptance
+M07 accepted within verified offline/synthetic scope; [acceptance](../evaluation/m07-acceptance.md). CR-M03-005 closed measured scope; CR-M06-009 closed run-local scope; CR-M06-008 OPEN, live NASK access blocked before DNS. M08 next. Preserve all earlier findings, candidate-construction refinement CR-M07-007, independent holdout and broader unique-host performance evaluation, compatibility policy and operational restrictions.
+R01–R08 rules 1.1; R04/R07 no automatic match, R05 review only. No financial or migration claims.

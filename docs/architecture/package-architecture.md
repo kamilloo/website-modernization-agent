@@ -105,3 +105,6 @@ T06 consumes private T03 artifacts through a versioned typed envelope. It verifi
 `discovery.contracts` defines the typed report and reference models. `discovery.observations` binds source evidence to its enclosing tool results. The pure evaluator in `discovery.qualification` computes scoped rule outcomes. `discovery.store` publishes bounded private files through POSIX descriptors. `discovery.replay` checks sizes, hashes, identities, provenance, decisions and count reconciliation before final manifest publication or offline replay.
 
 [UC-001 and report layout](../specifications/workflows/UC-001-sequential-candidate-discovery.md) · [Implementation, traceability and limitations](../evaluation/m07-implementation.md).
+## M07 acceptance
+M07 accepted within verified offline/synthetic scope; [acceptance](../evaluation/m07-acceptance.md). CR-M03-005 closed measured scope; CR-M06-009 closed run-local scope; CR-M06-008 OPEN, live NASK access blocked before DNS. M08 next. Preserve all earlier findings, candidate-construction refinement CR-M07-007, independent holdout and broader unique-host performance evaluation, compatibility policy and operational restrictions.
+Sequential discovery package, rules/schema 1.1, private atomic bounded reports and offline replay accepted; existing T01–T06 versions preserved.

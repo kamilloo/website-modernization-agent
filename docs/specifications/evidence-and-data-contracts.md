@@ -73,3 +73,5 @@ HTTP and TLS evidence use tool IDs T03 and T04. Evidence includes resolver ident
 
 ## M07 proposed reporting contracts
 [Audit, qualification, candidate, group and batch contracts](audit-batch-reports.md). Separate private tool files and immutable references; retain occurrence membership, actual tool status, enclosing resolver/hop provenance and explicit unknowns; bounded integrity-checked replay. Implementation pending.
+## Accepted M07 contracts
+Discovery schema/rules 1.1; compact per-tool evidence counts, original hashed ToolResults, retained versus unavailable observations, qualification references and replay. M07 accepted within verified offline/synthetic scope; [acceptance](../evaluation/m07-acceptance.md). CR-M03-005 closed measured scope; CR-M06-009 closed run-local scope; CR-M06-008 OPEN, live NASK access blocked before DNS. M08 next. Preserve all earlier findings, candidate-construction refinement CR-M07-007, independent holdout and broader unique-host performance evaluation, compatibility policy and operational restrictions.

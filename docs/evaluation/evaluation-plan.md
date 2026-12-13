@@ -29,3 +29,5 @@ Future experiment: deterministic audit vs single agent vs selective tool calling
 
 ## M07 evaluation preparation
 [Milestone test catalogue](../planning/milestones/M07-sequential-discovery.md): >=30 labelled synthetic integrated cases, five outcomes, evidence completeness, unknowns, runtime, CR-M03-005 10/100-seed PSL benchmark and decision. 676 accepted regressions. M08 independent holdout/live evaluation separate; no measured M07 results yet.
+## M07 accepted results
+772 tests, 5306/5621 statements (94%) exact-head CI. Implementer-reported 36/36 synthetic labels, 92/92 decisive/review evidence, 162/288 unknowns, 19.575s cumulative. Benchmark medians 4.084/11.276s for 10/100 occurrences, six unique hosts each, simulated pacing. M07 accepted within verified offline/synthetic scope; [acceptance](../evaluation/m07-acceptance.md). CR-M03-005 closed measured scope; CR-M06-009 closed run-local scope; CR-M06-008 OPEN, live NASK access blocked before DNS. M08 next. Preserve all earlier findings, candidate-construction refinement CR-M07-007, independent holdout and broader unique-host performance evaluation, compatibility policy and operational restrictions.

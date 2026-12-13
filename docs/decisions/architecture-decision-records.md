@@ -25,9 +25,9 @@
 | ADR-019 | Producer accepted M05; consumer accepted M06 | Reuse bounded HTTP artifacts | No duplicate fetching in T06 |
 | ADR-020 | Proposed | Independent frameworks for comparisons | Compare against fixtures, not assume reference is truth |
 | ADR-021 | Accepted direction | Hide external library details from workflows | Replaceable adapters where justified |
-| ADR-022 | Accepted direction | Sequential group/website/tool loops initially | Selective rules and AI later; candidate does not stop loop |
-| ADR-023 | Proposed | Separate audit, qualification and financial assessment | Technical candidate is not verified financial opportunity |
-| ADR-024 | Proposed | Keep all audit outcomes | Avoid selection bias; distinguish unknown from no opportunity |
+| ADR-022 | Accepted M07 | Sequential group/website/tool loops initially | Selective rules and AI later; candidate does not stop loop |
+| ADR-023 | Accepted M07 (audit/qualification; finance future) | Separate audit, qualification and financial assessment | Technical candidate is not verified financial opportunity |
+| ADR-024 | Accepted M07 | Keep all audit outcomes | Avoid selection bias; distinguish unknown from no opportunity |
 | ADR-025 | Proposed | Public repo contains synthetic examples only | Customer records and original pilot document retained privately |
 
 Review triggers: first implementation, dependency/licence changes, security test failure, source restrictions, evidence quality failure, measured business performance. Record superseding decisions rather than silently rewriting accepted history.
@@ -61,3 +61,6 @@ ADR-014 uses the public HTTPX custom transport interface with an h11 parser and 
 [M05 acceptance](../evaluation/m05-acceptance.md). CR-M04-009 closed within verified M05 production transport-path scope; synthetic socket I/O with real h11 and OpenSSL BIO processing, not live verification or universal SSRF certification. M06 registry-specific endpoint/redirect policy remains mandatory. Technology header value redaction accepted; T06 presence only.
 ## M06 acceptance — 2026-12-13
 ADR-016 offline adapter accepted; operational enablement remains blocked (CR-M06-008). ADR-017/018 accepted M06 selections, ADR-019 offline consumer accepted. [Acceptance](../evaluation/m06-acceptance.md). M07 quota coordination and resolver/hop provenance mandatory; preserve earlier decisions.
+## M07 acceptance
+M07 accepted within verified offline/synthetic scope; [acceptance](../evaluation/m07-acceptance.md). CR-M03-005 closed measured scope; CR-M06-009 closed run-local scope; CR-M06-008 OPEN, live NASK access blocked before DNS. M08 next. Preserve all earlier findings, candidate-construction refinement CR-M07-007, independent holdout and broader unique-host performance evaluation, compatibility policy and operational restrictions.
+ADR-025 privacy restriction preserved.

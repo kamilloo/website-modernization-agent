@@ -38,3 +38,6 @@ M06 technical implementation accepted on 2026-12-13 within verified offline scop
 
 ## M07 batch gate
 [Batch execution policy](batch-execution-policy.md) requires batch-wide quota coordination, bounded budgets, no new direct network path or proof reuse. CR-M06-008 remains open; NASK access blocked before DNS. CR-M04-009 scoped closure unchanged.
+## M07 scoped acceptance
+M07 accepted within verified offline/synthetic scope; [acceptance](../evaluation/m07-acceptance.md). CR-M03-005 closed measured scope; CR-M06-009 closed run-local scope; CR-M06-008 OPEN, live NASK access blocked before DNS. M08 next. Preserve all earlier findings, candidate-construction refinement CR-M07-007, independent holdout and broader unique-host performance evaluation, compatibility policy and operational restrictions.
+No new direct network path, proof reuse or quota bypass. Prior scoped M05 closure unchanged.
