@@ -35,3 +35,6 @@ CR-M04-009 closed on 2026-12-11 within verified M05 production transport-path sc
 ## M06 scoped acceptance
 M06 technical implementation accepted on 2026-12-13 within verified offline scope. Registry-specific transport controls accepted in synthetic socket/h11/OpenSSL BIO tests only. CR-M06-008 remains OPEN: NASK access=unverified, blocked before DNS; automated-use, retention/reuse and quotas unresolved. Separate evidence and human acceptance required before live enablement. No universal SSRF guarantee, live verification or V0.1 release.
 [Acceptance](../evaluation/m06-acceptance.md). CR-M04-009 scoped M05 closure unchanged; CR-M06-009 mandatory M07 quota coordination, preserve blocked/skipped outcomes.
+
+## M07 batch gate
+[Batch execution policy](batch-execution-policy.md) requires batch-wide quota coordination, bounded budgets, no new direct network path or proof reuse. CR-M06-008 remains open; NASK access blocked before DNS. CR-M04-009 scoped closure unchanged.

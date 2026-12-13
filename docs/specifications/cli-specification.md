@@ -35,3 +35,6 @@ M04 accepted; see [acceptance record](../evaluation/m04-acceptance.md).
 `uv run wma registration TARGET --resolver IP --allow-network [--timeout SECONDS] [--output PATH]`; `uv run wma technology --input PATH [--timeout SECONDS] [--output PATH]`. T05 default30s max120s, T06 default15s max60s. T06 no network flags. Exit0 complete, 3 partial/blocked/skipped, 1 failed/timeout/persistence, 2 invalid request. Private atomic output, no raw payload logging. Prior commands unchanged.
 ## M06 accepted CLI extensions
 Registration and technology commands implemented and verified offline; [acceptance](../evaluation/m06-acceptance.md). NASK access remains blocked before DNS, even with network opt-in, until separate operational approval. Technology remains offline. All previous commands retained.
+
+## M07 prepared command
+`uv run wma discover --input PATH --output-dir DIR [--allow-network --resolver IP] [--batch-timeout SECONDS] [--website-timeout SECONDS]`. Offline default, private run artifacts, proposed exit mapping in [task](../tasks/M07-codex-task.md). Prior commands unchanged.

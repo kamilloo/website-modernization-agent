@@ -16,3 +16,6 @@ Input: UC-001 and UC-002, customer requirements and confirmed dependencies. Outp
 
 ## Track boundary clarification
 UC-000–003 belong to Track A. Execution lifecycle described in UC-003 is a separate authorized Track B project, not Track A functionality. Proposed UC-004–010 decomposition (preparation, preservation, specification, implementation, quality, deployment, handover) is not yet approved numbering. Poland exclusive, Polish customer recommendations. See [track boundaries](../architecture/track-boundaries.md).
+
+## UC-001 M07 detailed specification
+[Workflow](../specifications/workflows/UC-001-sequential-candidate-discovery.md), [qualification](../specifications/qualification-rules.md), [reports](../specifications/audit-batch-reports.md), [batch policy](../specifications/batch-execution-policy.md). Proposed v1.0 thresholds and precedence; R04/R07 conservative disabled automatic match, R05 review only. No financial or migration claims.

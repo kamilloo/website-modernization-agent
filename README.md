@@ -151,3 +151,6 @@ Technology analyzes a previously saved private `wma http` result offline. Findin
 
 [M06 evaluation and limitations](docs/evaluation/m06-implementation.md) · [Synthetic ToolResult examples](docs/evaluation/m06-tool-examples.jsonl).
 M07 next: preserve batch-wide registry quota coordination, T05 blocked/skipped isolation and enclosing resolver/hop provenance. No live NASK access authorization.
+
+## Next technical milestone — M07
+[Milestone](docs/planning/milestones/M07-sequential-discovery.md) · [UC-001 workflow](docs/specifications/workflows/UC-001-sequential-candidate-discovery.md) · [Rules](docs/specifications/qualification-rules.md) · [Reports](docs/specifications/audit-batch-reports.md) · [Batch policy](docs/specifications/batch-execution-policy.md) · [Codex task](docs/tasks/M07-codex-task.md). Prepared, implementation pending. Registry live access remains blocked.

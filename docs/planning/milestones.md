@@ -84,3 +84,6 @@ M06 technical implementation accepted on 2026-12-13 within verified offline scop
 | CR-M06-013 | P3 accepted documented limitation. External detection engines screened but not benchmarked. Document selection limitation; comparative evaluation if justified. No empirical superiority claim. |
 
 M07 must continue independent tools when T05 is blocked/skipped, preserve unknowns and never treat unavailable registry evidence as negative website condition. No quota circumvention. Preserve CR-M03-005 (M07 PSL benchmark), CR-M03-006 (M08 controlled PSL updates), CR-M04-007 (plain DNS limitation), CR-M04-008 (M08 IP policy maintenance), CR-M04-009 (closed within verified M05 scope only), CR-M05-005 (technology header redaction), CR-M05-009 (identity-only capture), CR-M05-010 (chain/revocation limitation), CR-M05-011 (M08 controlled live evaluation). [Earlier dispositions](../evaluation/m05-acceptance.md).
+
+## M07 preparation
+[Milestone](milestones/M07-sequential-discovery.md) · [Codex task](../tasks/M07-codex-task.md). Implementation pending. CR-M03-005 benchmark and CR-M06-009 batch quota gate mandatory, CR-M06-007 provenance and CR-M06-008 operational blocker retained. M08 separate.

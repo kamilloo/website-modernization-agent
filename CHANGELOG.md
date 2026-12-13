@@ -53,3 +53,6 @@
 - PR #5 merged at dcba5c1; implementation e9bdb3c and documentation follow-up f4668b8 accepted. 676 tests, 95% statement coverage final CI.
 - T05/T06 accepted within offline scope; registry access remains unverified and disabled before DNS (CR-M06-008 OPEN). No live enablement.
 - CR-M06-001–006 closed; 007 accepted with M07 provenance constraint; 009 M07 quota coordination, 010 .pl-only limitation, 011 M08 holdout, 012 cross-platform, 013 comparative evaluation limitation retained. Earlier deferrals preserved. M07 next; no release.
+
+## M07 preparation — 2026-12-13
+- Prepared sequential UC-001 workflow, R01–R08 qualification, private audit/batch contracts, mandatory quota and budget policy, PSL benchmark, 34 scenarios and Codex task. No application changes, live access or acceptance.
