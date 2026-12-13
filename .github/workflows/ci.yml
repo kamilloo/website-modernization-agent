@@ -84,3 +84,5 @@ jobs:
           wheel-env/bin/wma tls --help
           wheel-env/bin/python "$GITHUB_WORKSPACE/tests/offline/web_smoke.py"
           wheel-env/bin/python "$GITHUB_WORKSPACE/tests/offline/m06_smoke.py"
+          wheel-env/bin/wma discover --help
+          wheel-env/bin/python "$GITHUB_WORKSPACE/tests/offline/discover_smoke.py"
