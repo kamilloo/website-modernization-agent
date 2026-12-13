@@ -33,3 +33,5 @@ See [future tool orchestration](../architecture/future-tool-orchestration.md#2-e
 
 ## M06 preparation
 [T05](tools/T05-registration-checker.md) RDAP-first and [registry security](registry-security.md); [T06](tools/T06-technology-detector.md) offline T03 artifact consumer. No live source verification or dependency selection yet.
+## M06 acceptance
+All six P0 tools technically implemented and accepted. T05 offline technical scope only (CR-M06-008 open, .pl adapter only); T06 offline consumer accepted. [Final record](../evaluation/m06-acceptance.md). M07 orchestration must preserve unknowns, quota coordination and evidence references.

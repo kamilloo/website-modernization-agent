@@ -68,3 +68,5 @@ HTTP and TLS evidence use tool IDs T03 and T04. Evidence includes resolver ident
 
 ## M06 proposed typed extensions
 [RegistrationResult](tools/T05-registration-checker.md) and [TechnologyResult](tools/T06-technology-detector.md) reuse accepted envelope and provenance. Registry reported facts distinct from inferred expiry; technology findings inferred from safe marker observations. Implementation pending.
+## M06 accepted typed extensions
+[Acceptance](../evaluation/m06-acceptance.md). RegistrationToolResult and TechnologyToolResult concrete envelope validation accepted, including complete serialized output caps, evidence reconciliation, object existence vs lifecycle, event coverage and per-origin signature provenance. M07 must retain enclosing resolver/hop references and handle blocked/skipped T05 as unknown. T05 live access disabled; T06 consumes existing T03 artifacts offline.
