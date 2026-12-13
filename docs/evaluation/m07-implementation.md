@@ -13,7 +13,7 @@ Draft for independent technical review and human acceptance. The implementation 
 | FR-015/016 and NFR-006/007/008/009 | `discovery.contracts`, `discovery.observations`, `discovery.store` and `discovery.replay` maintain separate tool, audit, qualification, candidate, occurrence and batch artifacts. File references carry the serialized byte count, SHA-256, type and identity. Replay validates the evidence and membership relationships and recomputes qualification under the pinned manifest. Output files include the trailing newline in size checks. Linux descriptor-based access rejects traversals, symlink components, nonregular files and file aliases. The final manifest publishes after cross-file validation. |
 | ADR-025 | All public evidence in this report is synthetic. Raw imports, HTML and tool output remain private run artifacts. The synthetic report excerpts contain generated identities and safe summary fields. |
 
-Rule configuration v1.0 is bundled as `discovery/rules-v1.json`. Its SHA-256 is `f82ed022878b0006f088767be5e47904a688536a8f88bb208deaa4ce19186fac`. Canonical compact sorted-key UTF-8 JSON supplies the run configuration SHA-256. This configuration pins the rule, PSL, registry and signature catalogue identities, along with tool versions, limits, resolver settings and the exact input snapshot hash. [Rule specification](../specifications/qualification-rules.md) · [Synthetic audit, candidate and batch summaries](m07-report-examples.json).
+The corrected rule configuration v1.1 is bundled as `discovery/rules-v1.1.json`. Its SHA-256 is `f99e01a0deda02d7ff98316c69ea4075f67e12eab3cd61aaf2e8a76d3b32349e`. Discovery reports use schema 1.1. The reviewed v1.0 rule manifest remains in the reviewed commit with SHA-256 `f82ed022878b0006f088767be5e47904a688536a8f88bb208deaa4ce19186fac`. Canonical compact sorted-key UTF-8 JSON supplies the run configuration SHA-256. This configuration pins the rule, PSL, registry and signature catalogue identities, along with tool versions, limits, resolver settings and the exact input snapshot hash. [Rule specification](../specifications/qualification-rules.md) · [Synthetic audit, candidate and batch summaries](m07-report-examples.json).
 
 ## Test traceability
 
@@ -53,7 +53,7 @@ The supported operator environment for the private store is POSIX/Linux. Report 
 
 [Batch execution policy](../specifications/batch-execution-policy.md) · [Private report contracts](../specifications/audit-batch-reports.md) · [Deferred findings in M06 acceptance](m06-acceptance.md).
 
-## CR-M03-005 PSL benchmark
+## CR-M03-005 PSL benchmark at the reviewed revision
 
 Run on an Intel Core i7-12700 with Linux 6.8.0-149-generic x86_64, glibc 2.35, CPython 3.12.16, T01 0.1.1 and tldextract 5.4.0. The accepted worker checked bundled PSL snapshot `2025-04-07_15-51-09_UTC` with SHA-256 `b69315c085d53972724b8f2df111ffc329b0c84fe0a47d62c8c91655cc774a38` on each extraction. Run with `PYTHONPATH=tests/offline uv run --locked python tests/offline/discovery_benchmark.py`.
 
@@ -77,7 +77,7 @@ The median residual wall time outside the worker was 0.427s for 10 seeds and 0.9
 
 Retain the accepted subprocess path. PSL launch and extraction dominate this offline workload, but the measured absolute overhead and duplicate-heavy corpus provide no latency requirement that justifies changing authorization-adjacent preflights in M07. Each call retains the existing bundled snapshot integrity check. This benchmark does not measure customer-site latency.
 
-## Synthetic qualification evaluation
+## Synthetic qualification evaluation at the reviewed revision
 
 Run with `PYTHONPATH=tests/offline uv run --locked python tests/offline/discovery_cases.py`. Each label is defined with the fixture before execution. Timings include S01 import, actual T01–T06 entry points where eligible, private persistence and a separate offline replay. Fixed synthetic DNS, socket and certificate fixtures set the network observations. The offline guard was active throughout.
 
@@ -130,9 +130,57 @@ Run with `PYTHONPATH=tests/offline uv run --locked python tests/offline/discover
 | `unsupported-scheme` | INVALID_TARGET | INVALID_TARGET | 0 | 0.044 |
 | `nonstandard-port` | INVALID_TARGET | INVALID_TARGET | 0 | 0.046 |
 
-## Verification record
+## Historical verification
+
+The first full local run passed 745 tests in 230.01 seconds with 5,163 of 5,477 statements covered (94%). It included 69 M07 cases and all 676 accepted M02–M06 regressions. Its guarded local wheel SHA-256 was `b47f9e01602baf6e328c699159608e1d95a3724a0401f5656e343c0b377c3c7e`.
+
+Reviewed revision `6697d997bbcd0c7bd4516b26ba70bc4d0ae1f430` passed 748 tests locally in 232.78 seconds and in CI in 356.56 seconds. Both covered 5,173 of 5,481 statements (94%). The locally verified wheel for that exact revision had SHA-256 `67adf19529e98f016eaefe63154d80d074b8c93b23874911f1dfb02c8f466b78`. [Reviewed revision CI](https://github.com/kamilloo/website-modernization-agent/actions/runs/49139879829).
+
+## Independent review corrections
+
+| Finding | Disposition in the correction revision |
+|---|---|
+| CR-M07-001 | Trust comparison collects eligible HTTPS hops across the planned T03 probes and the corresponding verified T04 attempt. It keeps the hop and attempt references separate, including verified intermediate redirect connections. Conflicting verification routes to review even without T04. There is no inference of shared certificate identity. |
+| CR-M07-002 | R03 emits independent scoped observations for HTTP-only success and downgrade. Aggregation retains both and applies review precedence to the final outcome. |
+| CR-M07-003 | Qualification checks the typed T03 probe, requested origin, followed redirect path, terminal hop, final origin and planned hosts before using T06 evidence. It attributes eligible findings to the final origin, including same-host upgrades and planned apex/www transitions. A chain leaving the plan is excluded from technical attribution and the external redirect separately triggers review. |
+| CR-M07-004 | Typed quota decisions bind manifest access and version, verified quota source and limit, monotonic reservation/completion times, remaining balance, response, Retry-After, cooldown and stop reason. Replay reconstructs the run-local state in audit order from the pinned manifest, configured verified policy and original T05 slot and ToolResult. It reconciles batch transaction totals and rejects rehashed changes to policy, response or history. The production verified quota mapping remains empty and the T05 process limiter is unchanged. |
+| CR-M07-005 | Audit summaries use per-tool evidence counts alongside the original hashed tool references. Technology qualification cites each validated T06 finding once. The finding's original supporting marker IDs and their T03 artifact provenance remain resolvable. A conservative envelope test covers bounded hostnames, audit errors and counts, web hop/attempt references, both T06 finding collections and maximum candidate opportunity count. Measured full serialized upper-bound fixtures, including newline, were 5,533 bytes for an audit, 394,862 for qualification and 85,690 for a candidate, below 524,288 bytes each. A future oversized qualification degrades explicitly and preserves all tool observations. |
+| CR-M07-006 | All executed nonsuccess states appear in audit incomplete_assessments. A slot's observations_retained distinguishes partial or failed work with preserved observations from unavailable data. The latter is also counted in missing_prerequisites. Replay checks these against the tool artifact. |
+| CR-M07-007 | Qualification failures and size limits produce a bounded deterministic incomplete decision. Evidence count and audit model construction failures record a processing issue and use validated fallback construction. Original serialized tools remain available and independent websites continue. Cancellation and write failures still stop the run. Fault tests inject failures after the original tools have run. |
+| CR-M07-008 | The accepted benchmark remains scoped to a duplicate-heavy corpus with six unique hostnames. The PSL worker and snapshot integrity check are unchanged. Broader unique-host evaluation remains M08 work. |
+| CR-M07-009 | The 36-case developer-authored corpus and its historical results remain recorded. Independent holdout evaluation remains an M08 requirement. Results describe the synthetic fixtures only. |
+| CR-M07-010 | The verification record distinguishes the first local 745-test run, the exact reviewed 748-test run and the correction-run results. Separate verified wheel hashes identify each local wheel. |
+| CR-M07-011 | Local hashes verify internal byte, identity and provenance relationships. A writer capable of replacing the whole run can replace its hashes. M07 introduces no signing infrastructure. |
+| CR-M07-012 | Registry accounting is run-local and stores no quota shared by multiple processes or runs. Verified registry terms may require a separate operational design for cross-process or daily accounting. Private artifact storage was verified on Linux. Cross-platform verification remains open. |
+
+Focused tests for CR-M07-001 through CR-M07-007 are in `tests/offline/test_m07_review.py`. They exercise synthetic network boundaries, tampering with recomputed hashes, complete report bounds, retained observations, cancellation and persistence failure. Schema 1.1 replay validates corrected runs. Historical draft 1.0 artifacts remain associated with the reviewed revision.
+
+## Correction revision measurements
+
+The report and replay changes warranted a repeat of the same offline PSL benchmark. The worker, snapshot hash, six unique hostnames, synthetic inputs and measuring environment remained the same. Simulated pacing again excluded sleeping. The measurement did not change the decision to retain the accepted worker.
+
+| Trial | Seeds | T01 calls | PSL launches | Wall seconds | PSL seconds | PSL share |
+|---|---:|---:|---:|---:|---:|---:|
+| first | 10 | 40 | 38 | 4.057 | 3.627 | 89.4% |
+| 10-1 | 10 | 40 | 38 | 4.084 | 3.658 | 89.6% |
+| 10-2 | 10 | 40 | 38 | 4.115 | 3.685 | 89.6% |
+| 10-3 | 10 | 40 | 38 | 4.040 | 3.608 | 89.3% |
+| 100-1 | 100 | 130 | 110 | 11.414 | 10.455 | 91.6% |
+| 100-2 | 100 | 130 | 110 | 11.276 | 10.328 | 91.6% |
+| 100-3 | 100 | 130 | 110 | 11.183 | 10.248 | 91.6% |
+
+The 10-seed repeat median wall time was 4.084s (range 4.040–4.115s). The median cumulative worker time was 3.658s.
+
+The 100-seed repeat median wall time was 11.276s (range 11.183–11.414s). The median cumulative worker time was 10.328s.
+
+The parent and largest waited-for child process each recorded a Linux high-water RSS of 63,564 KiB. These are separate high-water marks.
+
+The same 36 synthetic cases produced the same classifications as the reviewed revision. The confusion matrix above therefore applies to both runs. The corrected evaluation retained 92 decisive or review subresults, each with a resolvable evidence reference. There were 162/288 unknown rule outcomes (56.25%). The sum of per-case wall times was 19.575s (median 0.652s, maximum 0.762s). The additional focused cases exercise trust conflicts, redirects and recovery beyond this unchanged corpus.
+
+## Correction revision verification
 
 - Locked dependency synchronization, Ruff formatting and lint, and strict mypy passed locally.
-- The full local integration and regression run passed 745 tests in 230.01 seconds with 5,163 of 5,477 statements covered (94%). This run included 69 M07 cases and all 676 accepted regressions. Three additional focused scenarios were added after collection, for 748 tests at the draft head.
-- The isolated installed wheel passed guarded import, domain, DNS, HTTP, TLS, registration, technology and discover smoke tests after hash-checked dependency and wheel installation. The local verification wheel SHA-256 was `b47f9e01602baf6e328c699159608e1d95a3724a0401f5656e343c0b377c3c7e`. CI rebuilds and hash-checks the draft head independently.
-- GitHub Actions uses pinned actions, read-only repository permissions and the offline socket guard for tool smoke. [Feature branch CI runs](https://github.com/kamilloo/website-modernization-agent/actions?query=branch%3Afeature%2Fm07-sequential-discovery).
+- Corrected source commit `5b9bbd6e91bdace4cd86d799dce9267407503dc5` passed 772 tests in 286.96 seconds, including the 748 existing scenarios and 24 focused review regressions. Coverage was 5,305 of 5,621 statements (94%).
+- The 36-case evaluation also reproduced its classifications and evidence counts from the guarded installed wheel.
+- Guarded CLI and isolated hash-checked installed-wheel smoke tests passed. The preparatory correction wheel SHA-256 was `16be2df933c121a325c49c4647191ba51eeb97457e41f5eaa4f34b17cc0867a1`. After adding the final quota timing checks, the corrected source wheel SHA-256 was `51651be877a4f6b1d98ad5ca191db166b57c7b1e0a982ba3852bf91c1becb982`. Both wheels passed guarded smoke tests.
+- The draft PR records the exact-head CI result. [Draft PR #6](https://github.com/kamilloo/website-modernization-agent/pull/6).
