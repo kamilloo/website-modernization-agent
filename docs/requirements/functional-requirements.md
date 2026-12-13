@@ -29,3 +29,5 @@ Not in scope: automated sales outreach, authentication bypass, vulnerability exp
 
 ## Scope refinement
 Poland only; Polish customer-facing outputs (D08). FR-001–016 remain V0.1 scope. UC-003 produces recommendation; future versioned project brief handoff (D05) is successor functionality. No production changes in Track A.
+
+M06 FR-010 and FR-011 implementation and verification are mapped in the [M06 requirements traceability](../evaluation/m06-implementation.md#requirements-and-test-traceability). Registry live access and milestone acceptance remain open.

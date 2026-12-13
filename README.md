@@ -137,3 +137,16 @@ HTTP starts at the roots of the apex and www hosts or stays on an explicit subdo
 
 ## Next technical milestone — M06
 [Milestone](docs/planning/milestones/M06-registration-technology.md) · [T05](docs/specifications/tools/T05-registration-checker.md) · [Registry security](docs/specifications/registry-security.md) · [T06](docs/specifications/tools/T06-technology-detector.md) · [Codex task](docs/tasks/M06-codex-task.md). Prepared, implementation pending.
+
+### Registration and technology
+
+```bash
+uv run wma registration example.pl --resolver 9.9.9.9 --allow-network
+uv run wma technology --input output/http-result.json --output output/technology-result.json
+```
+
+Registration uses the registrable domain from T01. The shipped .pl mapping returns `registry_access_unverified` before DNS until NASK automated access and reuse conditions are verified. Other suffixes return `unsupported_registry`. A registry-reported result describes the observation at lookup time. Availability for purchase is outside its scope.
+
+Technology analyzes a previously saved private `wma http` result offline. Findings cite the final origin and retained artifact. Confidence is heuristic and unknown means insufficient supported evidence. Both commands accept `--timeout` and `--output`. The defaults are 30 seconds for registration and 15 seconds for technology. Exit codes are 0 for success, 3 for partial/blocked/skipped, 1 for failed/timeout/persistence and 2 for invalid arguments.
+
+[M06 evaluation and limitations](docs/evaluation/m06-implementation.md) · [Synthetic ToolResult examples](docs/evaluation/m06-tool-examples.jsonl).

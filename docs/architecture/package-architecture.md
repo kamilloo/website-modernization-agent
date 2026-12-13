@@ -87,3 +87,9 @@ The HTTP and TLS CLI commands execute independently. `tools/_web.py` runs offlin
 
 `models/web.py`, `models/http.py` and `models/tls.py` validate typed contracts and observation provenance. The serialized result includes resolution and query identifiers. The dial capability stays in memory. Evidence refers to individual hops or attempts. File output uses private atomic replacement through the CLI. [Implementation report](../evaluation/m05-implementation.md).
 [M05 acceptance](../evaluation/m05-acceptance.md). CR-M04-009 closed within verified M05 production transport-path scope; synthetic socket I/O with real h11 and OpenSSL BIO processing, not live verification or universal SSRF certification. M06 registry-specific endpoint/redirect policy remains mandatory. No T05/T06 or batch implementation yet.
+
+## M06 registration and technology
+
+T05 uses T01 preflight, the registry endpoint manifest, and the M05 socket/TLS path. HTTP and registry adapters share the bounded h11 reader. Registry JSON and retained T03 HTML follow separate body paths. The current manifest blocks live .pl lookups before resolver use pending verification of NASK access terms.
+
+T06 consumes private T03 artifacts through a versioned typed envelope. It verifies retained bytes and provenance before applying original, pinned signatures with bounded HTMLParser callbacks. Findings and feature signals link to observations per final origin. See the [M06 implementation evaluation](../evaluation/m06-implementation.md).

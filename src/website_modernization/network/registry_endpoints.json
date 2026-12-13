@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "registry_id": "nask-pl",
+  "suffix": "pl",
+  "origin": "https://rdap.dns.pl",
+  "prefix": "/domain/",
+  "redirect_templates": [],
+  "source": "https://www.dns.pl/en/RDAP_in_NASK",
+  "verified_on": "2026-12-13",
+  "access": "unverified",
+  "minimum_interval": 1
+}

@@ -55,11 +55,33 @@ def media_type(headers: httpx.Headers) -> str | None:
     return match[1].lower() if len(names) == len(set(names)) else None
 
 
-class _Reader:
+class ResponseReader:
     def __init__(self, budget: Budget) -> None:
         self.protocol = h11.Connection(h11.CLIENT, max_incomplete_event_size=HEADER_LIMIT)
         self.budget = budget
         self.pending = bytearray()
+
+    def get(
+        self, sock: Socket, hostname: str, target: bytes, accept: bytes
+    ) -> tuple[int, list[tuple[bytes, bytes]], list[str]]:
+        wire = self.protocol.send(
+            h11.Request(
+                method=b"GET",
+                target=target,
+                headers=[
+                    (b"Host", hostname.encode("ascii")),
+                    (b"User-Agent", b"website-modernization-agent/0.1.0"),
+                    (b"Accept", accept),
+                    (b"Accept-Encoding", b"identity"),
+                    (b"Connection", b"close"),
+                ],
+            )
+        )
+        self.protocol.send(h11.EndOfMessage())
+        assert wire is not None
+        sock.settimeout(self.budget.require_remaining())
+        sock.sendall(wire)
+        return self.headers(sock)
 
     def headers(self, sock: Socket) -> tuple[int, list[tuple[bytes, bytes]], list[str]]:
         # Only send bounded, complete header blocks to h11. Retain the single read's
@@ -119,7 +141,7 @@ class _Reader:
         self.budget.require_remaining()
         return data
 
-    def body(self, sock: Socket) -> Body:
+    def body(self, sock: Socket, *, strict_end: bool = False) -> Body:
         captured = bytearray()
         wire = len(self.pending)
         try:
@@ -142,6 +164,8 @@ class _Reader:
                 if isinstance(event, h11.Data):
                     continue
                 if isinstance(event, h11.EndOfMessage):
+                    if strict_end and self.protocol.trailing_data[0]:
+                        raise InvalidResponse
                     trailers = event.headers.raw_items()
                     if (
                         len(trailers) > 100
@@ -204,25 +228,13 @@ class PinnedHTTPTransport(httpx.BaseTransport):
         else:
             connection = self._transport.tcp(destination, self._budget, self._trace)
         with connection as sock:
-            reader = _Reader(self._budget)
-            wire = reader.protocol.send(
-                h11.Request(
-                    method=b"GET",
-                    target=url.raw_path,
-                    headers=[
-                        (b"Host", destination.hostname.encode("ascii")),
-                        (b"User-Agent", b"website-modernization-agent/0.1.0"),
-                        (b"Accept", b"text/html, application/xhtml+xml, */*;q=0.1"),
-                        (b"Accept-Encoding", b"identity"),
-                        (b"Connection", b"close"),
-                    ],
-                )
+            reader = ResponseReader(self._budget)
+            status, raw_headers, locations = reader.get(
+                sock,
+                destination.hostname,
+                url.raw_path,
+                b"text/html, application/xhtml+xml, */*;q=0.1",
             )
-            reader.protocol.send(h11.EndOfMessage())
-            assert wire is not None
-            sock.settimeout(self._budget.require_remaining())
-            sock.sendall(wire)
-            status, raw_headers, locations = reader.headers(sock)
             response = httpx.Response(
                 status,
                 headers=raw_headers,
