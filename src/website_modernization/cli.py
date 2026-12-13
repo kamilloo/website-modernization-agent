@@ -12,6 +12,8 @@ from .models.dns import DNSRequest, DNSResult
 from .models.domain import ValidatedDomain
 from .models.http import MAX_HTTP_OUTPUT, HTTPRequest, HTTPResult
 from .models.import_result import ImportStatus
+from .models.registration import MAX_REGISTRATION_OUTPUT, RegistrationRequest, RegistrationResult
+from .models.technology import MAX_TECHNOLOGY_OUTPUT, TechnologyResult
 from .models.tls import MAX_TLS_OUTPUT, TLSRequest, TLSResult
 from .models.tool import ToolRequest, ToolResult, ToolStatus
 from .network.policy import MAX_OUTPUT, ResolverConfig
@@ -26,12 +28,21 @@ from .tools.domain_validator import (
     DomainValidator,
 )
 from .tools.http_checker import HTTPChecker
+from .tools.registration_checker import RegistrationChecker
+from .tools.technology_detector import TechnologyDetector
 from .tools.tls_checker import TLSChecker
 
 
 class _ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> Never:
-        if self.prog in {"wma domain", "wma dns", "wma http", "wma tls"}:
+        if self.prog in {
+            "wma domain",
+            "wma dns",
+            "wma http",
+            "wma tls",
+            "wma registration",
+            "wma technology",
+        }:
             message = f"Invalid {self.prog.split()[-1]} arguments."
         super().error(message)
 
@@ -201,6 +212,58 @@ def _run_web(
     return 3 if result.status in {ToolStatus.PARTIAL, ToolStatus.BLOCKED} else 1
 
 
+def _run_m06(args: argparse.Namespace) -> int:
+    result: ToolResult[RegistrationResult] | ToolResult[TechnologyResult]
+    command = args.command
+    try:
+        if command == "registration":
+            config = ResolverConfig(address=args.resolver) if args.resolver is not None else None
+            result = RegistrationChecker().execute(
+                RegistrationRequest(
+                    target=args.target,
+                    resolver=config,
+                    allow_network=args.allow_network,
+                    timeout=args.timeout,
+                )
+            )
+            limit = MAX_REGISTRATION_OUTPUT
+        else:
+            if not 0 < args.timeout <= 60:
+                raise ValueError
+            result = TechnologyDetector().execute_file(args.input, args.timeout, args.output)
+            limit = MAX_TECHNOLOGY_OUTPUT
+    except (ValidationError, ValueError):
+        print(f"Invalid {command} request.", file=sys.stderr)
+        return 2
+    except CancelledError:
+        raise
+    except Exception:
+        print(f"{command.capitalize()} check failed.", file=sys.stderr)
+        return 1
+    try:
+        document = result.model_dump_json()
+        if len(document.encode("utf-8")) + 1 > limit:
+            raise OSError("Output limit exceeded.")
+        if args.output is None:
+            print(document)
+        elif (
+            command == "technology"
+            and result.errors
+            and result.errors[0].code == "invalid_artifact_input"
+        ):
+            # Invalid input can include an alias of the input file.
+            print("Technology check failed (invalid_artifact_input).", file=sys.stderr)
+        else:
+            _persist_json(document, args.output)
+            print(result.status.value)
+    except (OSError, RuntimeError, UnicodeError, ValueError):
+        print(f"{command.capitalize()} check failed to write the result.", file=sys.stderr)
+        return 1
+    if result.status == ToolStatus.SUCCESS:
+        return 0
+    return 3 if result.status in {ToolStatus.PARTIAL, ToolStatus.BLOCKED, ToolStatus.SKIPPED} else 1
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -240,6 +303,18 @@ def main(
         sub.add_argument("--output", type=Path)
         if command == "tls":
             sub.add_argument("--no-diagnostic", action="store_true")
+    m06 = {}
+    for command, default in (("registration", 30.0), ("technology", 15.0)):
+        sub = commands.add_parser(command, allow_abbrev=False)
+        m06[command] = sub
+        if command == "registration":
+            sub.add_argument("target", metavar="TARGET")
+            sub.add_argument("--resolver", metavar="IP")
+            sub.add_argument("--allow-network", action="store_true")
+        else:
+            sub.add_argument("--input", type=Path, required=True)
+        sub.add_argument("--timeout", type=float, default=default, metavar="SECONDS")
+        sub.add_argument("--output", type=Path)
     args, extra = parser.parse_known_args(argv)
     if extra:
         if args.command == "domain":
@@ -248,6 +323,8 @@ def main(
             dns.error("Invalid DNS arguments.")
         if args.command in web:
             web[args.command].error("Invalid web checker arguments.")
+        if args.command in m06:
+            m06[args.command].error("Invalid assessment arguments.")
         parser.error(f"unrecognized arguments: {' '.join(extra)}")
     if args.command == "domain":
         return _run_domain(args.target, args.output)
@@ -272,6 +349,9 @@ def main(
             args.output,
             not getattr(args, "no_diagnostic", False),
         )
+
+    if args.command in m06:
+        return _run_m06(args)
 
     source: WebsiteSource = ManualImporter()
     try:

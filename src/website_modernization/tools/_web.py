@@ -2,6 +2,7 @@ from collections.abc import Mapping, Sequence
 from concurrent.futures import CancelledError
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, JsonValue
@@ -173,6 +174,35 @@ def construction_problem[D: BaseModel](
         result.errors.append(error(code, retryable=retryable))
     if result.status == ToolStatus.SUCCESS:
         result.status = ToolStatus.PARTIAL
+
+
+def seal_assessment[M: ToolResult[Any]](result: M, limit: int) -> M:
+    """Validate the assembled envelope without repeating I/O."""
+    fields = result.model_dump(mode="python")
+    try:
+        if len(result.model_dump_json().encode("utf-8")) + 1 <= limit:
+            try:
+                return construct(type(result), **fields)
+            except CancelledError:
+                raise
+            except Exception:
+                construction_problem(result, "envelope_construction_failed")
+                recovered = type(result).model_validate(result.model_dump(mode="python"))
+                if len(recovered.model_dump_json().encode("utf-8")) + 1 <= limit:
+                    return recovered
+    except CancelledError:
+        raise
+    except Exception:
+        pass
+    fields.update(
+        target="[redacted]",
+        data=None,
+        evidence=[],
+        warnings=[],
+        status=ToolStatus.FAILED,
+        errors=[error("assessment_output_invalid")],
+    )
+    return type(result).model_validate(fields)
 
 
 def facts(
