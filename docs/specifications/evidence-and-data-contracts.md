@@ -65,3 +65,6 @@ ValidatedDomain accepted in M03; DNSRecord/DNSResult accepted in M04; HttpArtifa
 
 HTTP and TLS evidence use tool IDs T03 and T04. Evidence includes resolver identity and applied policy/configuration versions, observation IDs, and TLS policy and trust-store version and hash where applicable. Peer proof identifiers refer to resolution observations. HTTP redirect/body assessments and calculated certificate lifetime use inferred evidence with supporting observation IDs. A verified TLS outcome records the configured OpenSSL check. Other certificate and transport observations retain their own evidence classification.
 [M05 acceptance](../evaluation/m05-acceptance.md). T03/T04 producer contracts accepted; T06 consumer pending. Technology header values redacted; presence only.
+
+## M06 proposed typed extensions
+[RegistrationResult](tools/T05-registration-checker.md) and [TechnologyResult](tools/T06-technology-detector.md) reuse accepted envelope and provenance. Registry reported facts distinct from inferred expiry; technology findings inferred from safe marker observations. Implementation pending.

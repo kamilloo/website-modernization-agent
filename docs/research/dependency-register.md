@@ -116,3 +116,6 @@ CPython's `ssl` performs the handshake and verification with minimum TLS 1.2 and
 
 `uv.lock` SHA-256 `4f1497847b3c65dc588309f0254c1ebcc5be95e68d4aa08effb37f7ac0873550`. Locked sync and hash-checked installation used uv 0.13.13. Previously selected package versions were preserved.
 M05 accepted 2026-12-11; [review record](../evaluation/m05-acceptance.md). HTTPX 0.28.1 custom transport, h11 0.16.0, HTTP Core 1.0.9 dependency, cryptography 51.0.1, certifi 2026.11.20; correction lock unchanged. Upstream licence/advisory verification implementer-reported, not independently repeated during review. M06 registry integration separate. Preserve controlled PSL/IP policy maintenance and evaluate CA/dependency freshness before release.
+
+## M06 evaluation gate
+NASK RDAP endpoint/terms/quotas and optional IANA-derived pinned mappings must be verified; whoisit optional only with safe transport separation. wappalyzer-pure identity unresolved; original rules/parser fallback if engine or signature rights/limits/evidence fail. Engine and signature data licences separately reviewed, no runtime downloads. No selection or current verification claimed by preparation.

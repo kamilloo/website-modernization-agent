@@ -68,3 +68,6 @@ CR-M04-009 closed on 2026-12-11 within verified M05 production transport-path sc
 | CR-M05-010 | Documented | Chain/trust/hostname acceptance under configured OpenSSL policy, not exhaustive independent chain or revocation verification. |
 | CR-M05-011 | Open M08 | Controlled permitted live TCP/DNS/site evaluation. |
 Cross-platform verification remains open before wider distribution; Linux tested. No V0.1 release yet.
+
+## M06 preparation
+[M06 specification](milestones/M06-registration-technology.md) · [Codex task](../tasks/M06-codex-task.md). Implementation pending. Registry-specific security gate open; M05 scoped closure and all outstanding findings unchanged. M07 next after acceptance.

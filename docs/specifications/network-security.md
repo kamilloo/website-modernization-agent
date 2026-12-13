@@ -29,3 +29,6 @@ Before arbitrary target connections, actual HTTP/TLS transport must enforce fres
 [Actual HTTP/TLS transport specification](http-tls-transport.md) and [M05 milestone](../planning/milestones/M05-http-tls.md) detail CR-M04-009. Gate accepted and closed within verified M05 scope; see M05 acceptance. No change to accepted M04 resolver policy or deferred findings.
 CR-M04-009 closed on 2026-12-11 within verified M05 production transport-path scope (synthetic socket boundary, real h11 parsing and OpenSSL memory-BIO handshakes). Not universal SSRF certification or live network verification. Registry-specific endpoint and redirect policy remains mandatory M06.
 [M05 acceptance](../evaluation/m05-acceptance.md). Plain DNS and IP-policy maintenance limitations remain; M06 registry endpoint policy separate.
+
+## M06 registry gate
+[Registry-specific policy](registry-security.md) prepared, open until independent verification and human acceptance. No change to scoped M05 closure or earlier deferred findings.

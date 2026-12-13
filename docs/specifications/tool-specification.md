@@ -30,3 +30,6 @@ See [future tool orchestration](../architecture/future-tool-orchestration.md#2-e
 ## M05 accepted implementation
 [T03 HTTP Checker](tools/T03-http-checker.md), [T04 TLS Checker](tools/T04-tls-checker.md), [actual transport](http-tls-transport.md). Independently executable, fresh authorization for every connection, certificate expiry T04 distinct from domain expiry T05. Implementation pending.
 [M05 acceptance](../evaluation/m05-acceptance.md). CR-M04-009 closed within verified M05 production transport-path scope; synthetic socket I/O with real h11 and OpenSSL BIO processing, not live verification or universal SSRF certification. M06 registry-specific endpoint/redirect policy remains mandatory. T06 consumes private bounded T03 artifacts; technology header values redacted. T05/T06 remain pending.
+
+## M06 preparation
+[T05](tools/T05-registration-checker.md) RDAP-first and [registry security](registry-security.md); [T06](tools/T06-technology-detector.md) offline T03 artifact consumer. No live source verification or dependency selection yet.
