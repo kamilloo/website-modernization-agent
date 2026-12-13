@@ -1,6 +1,6 @@
 # M06 implementation evaluation
 
-Prepared for independent technical review and human acceptance. Baseline 47b4ee320611f7194ecfe33672b172751f52d2ab incorporates accepted M05. Linux x86-64, CPython 3.12.16 and uv 0.13.13. The existing suite passed 535 tests in 29.94 seconds before feature work. M06 branched from the verified remote main.
+Technically accepted and merged 2026-12-13 within verified offline scope. [Final acceptance](m06-acceptance.md). Baseline 47b4ee320611f7194ecfe33672b172751f52d2ab incorporates accepted M05. Linux x86-64, CPython 3.12.16 and uv 0.13.13. The existing suite passed 535 tests in 29.94 seconds before feature work. M06 branched from the verified remote main.
 
 ## Registry source and access conditions
 
@@ -92,3 +92,6 @@ These dispositions are non-blocking for M06 technical acceptance. CR-M06-008 rem
 | CR-M06-013 — Comparative detector evaluation | Accepted documented limitation. External engines were screened at the selection gates. The original catalogue and standard-library HTMLParser remain selected. Comparative performance is unmeasured, and future benchmarking is optional if measured detection shortcomings justify it. |
 
 The technical corrections in e9bdb3c passed 676 tests with 95% statement coverage. Locked sync, Ruff, strict mypy, CLI smoke and hash-checked guarded installed-wheel smoke passed. [GitHub Actions job](https://github.com/kamilloo/website-modernization-agent/actions/runs/49109423057/job/151065523084).
+## Final acceptance
+M06 technical implementation accepted on 2026-12-13 within verified offline scope. Registry-specific transport controls accepted in synthetic socket/h11/OpenSSL BIO tests only. CR-M06-008 remains OPEN: NASK access=unverified, blocked before DNS; automated-use, retention/reuse and quotas unresolved. Separate evidence and human acceptance required before live enablement. No universal SSRF guarantee, live verification or V0.1 release.
+Final approved HEAD f4668b8579be3dd9fda67f9fd8c19a40e3abb3c8; merge dcba5c149e8a6cc1cfd5c1f076fc0962395031af. [Final CI](https://github.com/kamilloo/website-modernization-agent/actions/runs/49111537197/job/151072218762): 676 tests, 221.84s, 95% statements. CR-M06-007 enclosing resolver/hop references mandatory M07. All P3 dispositions retained above.

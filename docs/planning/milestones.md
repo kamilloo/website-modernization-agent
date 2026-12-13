@@ -1,6 +1,6 @@
 # Milestones
 
-M01–M05 complete. M06–M12 planned; M06 next.
+M01–M06 technically complete (M06 offline scope; operational registry blocker open). M07–M12 planned; M07 next.
 
 | ID | Deliverable | Exit gate |
 |---|---|---|
@@ -9,8 +9,8 @@ M01–M05 complete. M06–M12 planned; M06 next.
 | M03 (complete) | T01 | Offline domain validation tests |
 | M04 (complete) | T02 + safe network foundation | DNS and security fixtures |
 | M05 (complete) | T03/T04 | Bounded HTTP/TLS evidence and mandatory actual transport security integration (CR-M04-009) |
-| M06 | T05/T06 | Registry adapter and detector evaluation |
-| M07 | Sequential UC-001 | Individual audit + candidate + batch |
+| M06 (technical complete) | T05/T06 | Offline registry adapter and detector accepted; live registry access blocked |
+| M07 | Sequential UC-001 | Individual audit + candidate + batch; mandatory quota coordination and T05 blocked/skipped isolation |
 | M08 | V0.1 validation | CI, manual comparison, release review |
 | M09 | OSM/Overture supply | Source comparison and licence checks |
 | M10 | UC-002 financial scenarios | Comparable verified/assumed inputs |
@@ -70,4 +70,17 @@ CR-M04-009 closed on 2026-12-11 within verified M05 production transport-path sc
 Cross-platform verification remains open before wider distribution; Linux tested. No V0.1 release yet.
 
 ## M06 preparation
-[M06 specification](milestones/M06-registration-technology.md) · [Codex task](../tasks/M06-codex-task.md). Implementation pending. Registry-specific security gate open; M05 scoped closure and all outstanding findings unchanged. M07 next after acceptance.
+[M06 specification](milestones/M06-registration-technology.md) · [Codex task](../tasks/M06-codex-task.md). Technically accepted 2026-12-13; [acceptance](../evaluation/m06-acceptance.md). Registry transport accepted offline only; live access gate open. M07 next.
+M06 technical implementation accepted on 2026-12-13 within verified offline scope. Registry-specific transport controls accepted in synthetic socket/h11/OpenSSL BIO tests only. CR-M06-008 remains OPEN: NASK access=unverified, blocked before DNS; automated-use, retention/reuse and quotas unresolved. Separate evidence and human acceptance required before live enablement. No universal SSRF guarantee, live verification or V0.1 release.
+## Outstanding M06 findings and dispositions
+| ID | Disposition |
+|---|---|
+| CR-M06-007 | Accepted with M07 integration constraint: retain enclosing RegistrationResult.resolver and hop references when aggregating evidence. |
+| CR-M06-008 | OPEN operational blocker; live NASK access disabled before DNS. |
+| CR-M06-009 | P3 OPEN M07. Registry rate limiting is process-local. Mandatory batch-wide coordination in M07: preserve process limiter; coordinate concurrency, pacing, quota and stop/backoff signals without circumvention. |
+| CR-M06-010 | P3 accepted limitation. Only .pl mapping implemented. Preserve explicit unsupported outcomes; evaluate additional suffixes later. Unsupported is not registration absence. |
+| CR-M06-011 | P3 OPEN M08. Synthetic corpus closely reflects authored signatures. Independent holdout and real-world evaluation under permitted access conditions in M08. |
+| CR-M06-012 | P3 OPEN before wider distribution. Descriptor-based file security uses POSIX-specific features. Preserve cross-platform verification; Linux verified, no weakening controls. |
+| CR-M06-013 | P3 accepted documented limitation. External detection engines screened but not benchmarked. Document selection limitation; comparative evaluation if justified. No empirical superiority claim. |
+
+M07 must continue independent tools when T05 is blocked/skipped, preserve unknowns and never treat unavailable registry evidence as negative website condition. No quota circumvention. Preserve CR-M03-005 (M07 PSL benchmark), CR-M03-006 (M08 controlled PSL updates), CR-M04-007 (plain DNS limitation), CR-M04-008 (M08 IP policy maintenance), CR-M04-009 (closed within verified M05 scope only), CR-M05-005 (technology header redaction), CR-M05-009 (identity-only capture), CR-M05-010 (chain/revocation limitation), CR-M05-011 (M08 controlled live evaluation). [Earlier dispositions](../evaluation/m05-acceptance.md).

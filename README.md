@@ -3,7 +3,7 @@ Website Modernization Intelligence Platform
 
 Evidence-based decision support for Polish SME website modernization. The system investigates; the consultant recommends; the owner decides.
 
-**Status** — M01–M05 completed. M05 (T03 HTTP / T04 TLS and secure transport) accepted and merged on 2026-12-11; M06 (T05 registration / T06 offline technology detection) is next. Live evaluation and V0.1 release remain pending. [M02 acceptance](docs/evaluation/m02-acceptance.md) · [M03 acceptance](docs/evaluation/m03-acceptance.md) · [M04 acceptance](docs/evaluation/m04-acceptance.md) · [M05 acceptance](docs/evaluation/m05-acceptance.md).
+**Status** — M01–M06 technically complete. M06 accepted and merged on 2026-12-13 within verified offline scope; live NASK access blocked (CR-M06-008). M07 sequential UC-001 next. Live evaluation and V0.1 release pending. [M02 acceptance](docs/evaluation/m02-acceptance.md) · [M03 acceptance](docs/evaluation/m03-acceptance.md) · [M04 acceptance](docs/evaluation/m04-acceptance.md) · [M05 acceptance](docs/evaluation/m05-acceptance.md) · [M06 acceptance](docs/evaluation/m06-acceptance.md).
 
 ## Documentation
 - [Project baseline](docs/baseline/project-baseline-v0.1.md)
@@ -135,8 +135,8 @@ HTTP starts at the roots of the apex and www hosts or stays on an explicit subdo
 
 [Implementation and verification](docs/evaluation/m05-implementation.md) · [Synthetic results](docs/evaluation/m05-web-examples.jsonl) · [Transport specification](docs/specifications/http-tls-transport.md) · [CLI specification](docs/specifications/cli-specification.md). CR-M04-009 closed on 2026-12-11 within verified M05 production transport-path scope (synthetic socket boundary, real h11 parsing and OpenSSL memory-BIO handshakes). Not universal SSRF certification or live network verification. Registry-specific endpoint and redirect policy remains mandatory M06.
 
-## Next technical milestone — M06
-[Milestone](docs/planning/milestones/M06-registration-technology.md) · [T05](docs/specifications/tools/T05-registration-checker.md) · [Registry security](docs/specifications/registry-security.md) · [T06](docs/specifications/tools/T06-technology-detector.md) · [Codex task](docs/tasks/M06-codex-task.md). Prepared, implementation pending.
+## M06 — accepted offline technical implementation
+[Milestone](docs/planning/milestones/M06-registration-technology.md) · [T05](docs/specifications/tools/T05-registration-checker.md) · [Registry security](docs/specifications/registry-security.md) · [T06](docs/specifications/tools/T06-technology-detector.md) · [Codex task](docs/tasks/M06-codex-task.md). Accepted within verified offline scope; live registry enablement pending.
 
 ### Registration and technology
 
@@ -150,3 +150,4 @@ Registration uses the registrable domain from T01. The shipped .pl mapping retur
 Technology analyzes a previously saved private `wma http` result offline. Findings cite the final origin and retained artifact. Confidence is heuristic and unknown means insufficient supported evidence. Both commands accept `--timeout` and `--output`. The defaults are 30 seconds for registration and 15 seconds for technology. Exit codes are 0 for success, 3 for partial/blocked/skipped, 1 for failed/timeout/persistence and 2 for invalid arguments.
 
 [M06 evaluation and limitations](docs/evaluation/m06-implementation.md) · [Synthetic ToolResult examples](docs/evaluation/m06-tool-examples.jsonl).
+M07 next: preserve batch-wide registry quota coordination, T05 blocked/skipped isolation and enclosing resolver/hop provenance. No live NASK access authorization.
