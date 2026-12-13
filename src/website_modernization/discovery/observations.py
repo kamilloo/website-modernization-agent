@@ -1,6 +1,7 @@
 """Decode accepted tool envelopes and bind evidence to its enclosing execution."""
 
 from dataclasses import dataclass
+from re import fullmatch
 from uuid import UUID
 
 from pydantic import JsonValue
@@ -14,7 +15,7 @@ from ..models.technology import HTTPArtifactSource, TechnologyToolResult
 from ..models.tls import TLSResult
 from ..models.tool import ToolResult
 from ..tools.technology_detector import _validate_http_evidence
-from .contracts import TOOL_VERSIONS, EvidenceRef, ToolID
+from .contracts import TOOL_VERSIONS, EvidenceRef, Qualification, ToolID
 
 type Result = (
     ToolResult[ValidatedDomain]
@@ -201,3 +202,33 @@ class EvidenceIndex:
     @classmethod
     def from_result(cls, result: Result | None) -> "EvidenceIndex | None":
         return cls(result.execution_id, tuple(result.evidence)) if result is not None else None
+
+
+def observations_retained(result: Result) -> bool:
+    if isinstance(result, RegistrationToolResult):
+        return result.data is not None and bool(result.data.hops)
+    return result.data is not None or bool(result.evidence)
+
+
+def tool_reason(result: Result) -> str:
+    reason = result.errors[0].code if result.errors else "tool_returned"
+    return reason if fullmatch(r"[a-z0-9_]{1,96}", reason) else "tool_error_detail_retained"
+
+
+def evidence_counts(results: dict[ToolID, Result]) -> dict[ToolID, int]:
+    return {tool: len(result.evidence) for tool, result in results.items()}
+
+
+def validate_rule_evidence(qualification: Qualification, results: dict[ToolID, Result]) -> None:
+    references = {
+        ref for rule in qualification.rules for row in rule.scoped for ref in row.evidence
+    }
+    wanted = {(ref.execution_id, ref.evidence_id) for ref in references}
+    located = {
+        evidence_reference(result.execution_id, item)
+        for result in results.values()
+        for item in result.evidence
+        if (result.execution_id, item.evidence_id) in wanted
+    }
+    if located != references:
+        raise ValueError("Qualification references evidence outside its tool observations.")

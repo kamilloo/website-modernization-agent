@@ -8,9 +8,11 @@ from pydantic import BaseModel
 from ..models.domain import ValidatedDomain
 from ..models.http import HTTPResult
 from ..models.import_result import ImportResult
+from ..models.registration import RegistrationToolResult
 from ..models.signatures import SIGNATURE_SHA256
 from ..models.technology import TechnologyResult
-from ..network.registry import MANIFEST_SHA256
+from ..models.tool import ToolStatus
+from ..network import registry
 from ..tools._offline_psl import PSL_SHA256, PSL_VERSION
 from .contracts import (
     RUN_CAP,
@@ -24,8 +26,16 @@ from .contracts import (
     RunManifest,
     ToolID,
 )
-from .observations import Result, checked_result, evidence_reference
-from .qualification import RULES_SHA256, evaluate, load_rules
+from .observations import (
+    Result,
+    checked_result,
+    evidence_counts,
+    observations_retained,
+    tool_reason,
+    validate_rule_evidence,
+)
+from .qualification import RULES_SHA256, evaluate, incomplete_qualification, load_rules
+from .quota import RegistryCoordinator
 from .store import Store
 from .workflow import CompletedAudit, _identity, candidate_report, summarize
 
@@ -41,8 +51,16 @@ def validate_run(
         config.signature_sha256,
         config.registry_sha256,
         config.rules_sha256,
-    ) != (PSL_VERSION, PSL_SHA256, SIGNATURE_SHA256, MANIFEST_SHA256, RULES_SHA256):
+    ) != (PSL_VERSION, PSL_SHA256, SIGNATURE_SHA256, registry.MANIFEST_SHA256, RULES_SHA256):
         raise ValueError("Unsupported pinned run configuration.")
+    registry_manifest = registry.load_manifest()
+    if (config.registry_version, config.registry_access) != (
+        registry_manifest.version,
+        registry_manifest.access,
+    ):
+        raise ValueError("Registry run configuration disagrees with the pinned manifest.")
+    elapsed_seconds = 0.0
+    coordinator = RegistryCoordinator(lambda: elapsed_seconds)
     seen: set[tuple[FileKind, UUID]] = set()
     execution_ids: set[UUID] = set()
     size = len(manifest.model_dump_json().encode()) + 1
@@ -86,6 +104,8 @@ def validate_run(
         raise ValueError("Occurrence membership does not reconcile.")
 
     candidate_refs = {ref.identity: ref for ref in batch.candidates}
+    decisions = iter(batch.quota)
+    decision = next(decisions, None)
     audits = {}
     hostnames = set()
     candidate_ids: set[UUID] = set()
@@ -103,7 +123,11 @@ def validate_run(
             if slot.artifact is None:
                 continue
             result = tool(slot.artifact, slot.tool_id)
-            if result.status != slot.status:
+            if (
+                result.status != slot.status
+                or tool_reason(result) != slot.reason
+                or observations_retained(result) != slot.observations_retained
+            ):
                 raise ValueError("Slot does not match stored execution.")
             results[slot.tool_id] = result
         identity, host, domain = _identity(results.get("T01"))
@@ -166,26 +190,129 @@ def validate_run(
                         original.truncated,
                     ):
                         raise ValueError("Technology source artifact mismatch.")
-        evidence = tuple(
-            evidence_reference(result.execution_id, item)
-            for result in results.values()
-            for item in result.evidence
-        )
-        if evidence != audit.evidence:
-            raise ValueError("Audit evidence index mismatch.")
+        registry_slot = audit.slots[4]
+        registration = results.get("T05")
+        if decision is not None and decision.audit_id == audit.audit_id:
+            if (
+                domain is None
+                or not config.settings.allow_network
+                or decision.elapsed_seconds < elapsed_seconds
+                or (
+                    decision.finished_seconds is not None
+                    and decision.finished_seconds - decision.elapsed_seconds
+                    > (audit.duration_ms + 1) / 1000
+                )
+                or not audit.started_at <= decision.decided_at <= audit.finished_at
+            ):
+                raise ValueError("Registry decision is outside its audit's dispatch scope.")
+            elapsed_seconds = decision.elapsed_seconds
+            expected = coordinator.enter(
+                audit.audit_id, registry_manifest, domain, decided_at=decision.decided_at
+            )
+            dispatched = expected.reason in {
+                "registry_reserved",
+                "registry_access_unverified",
+                "unsupported_registry",
+            }
+            if (
+                dispatched
+                and registry_slot.state not in {"executed", "failed_to_execute"}
+                and not (registry_slot.state == "skipped" and registry_slot.reason == "budget")
+            ) or (
+                not dispatched
+                and (registry_slot.state != "skipped" or registry_slot.reason != expected.reason)
+            ):
+                raise ValueError("Registry decision disagrees with the T05 slot.")
+            if isinstance(registration, RegistrationToolResult) and registration.data is not None:
+                data = registration.data
+                if (
+                    data.manifest_version != registry_manifest.version
+                    or data.manifest_sha256 != registry.MANIFEST_SHA256
+                    or data.registry_id != expected.registry_id
+                    or data.source_origin
+                    != (registry_manifest.origin if expected.registry_id else None)
+                    or (
+                        expected.reason == "registry_access_unverified"
+                        and (
+                            registration.status != ToolStatus.BLOCKED
+                            or data.outcome != "blocked"
+                            or data.error is None
+                            or data.error.code != expected.reason
+                            or data.hops
+                        )
+                    )
+                    or (
+                        expected.reason == "unsupported_registry"
+                        and (
+                            registration.status != ToolStatus.SKIPPED
+                            or data.outcome != "unsupported"
+                            or data.error is None
+                            or data.error.code != expected.reason
+                            or data.hops
+                        )
+                    )
+                ):
+                    raise ValueError("Registry observation disagrees with its policy decision.")
+            if expected.reserved_transactions:
+                if decision.finished_seconds is None:
+                    raise ValueError("Reserved registry decision lacks a completion record.")
+                elapsed_seconds = decision.finished_seconds
+                expected = coordinator.leave(
+                    registry_manifest,
+                    expected,
+                    registration if isinstance(registration, RegistrationToolResult) else None,
+                )
+            if decision != expected:
+                raise ValueError("Registry quota provenance or reservation history disagrees.")
+            decision = next(decisions, None)
+        else:
+            expected_skip = (
+                registry_slot.state == "blocked_by_workflow"
+                and not config.settings.allow_network
+                and host is not None
+                and registry_slot.reason == "network_opt_in_required"
+            ) or (
+                registry_slot.state == "skipped"
+                and (
+                    registry_slot.reason == "identity_" + identity
+                    if host is None
+                    else config.settings.allow_network
+                    and registry_slot.reason in {"budget", "storage_limit"}
+                )
+            )
+            if not expected_skip:
+                raise ValueError("Registry slot is missing its batch quota decision.")
+        if evidence_counts(results) != audit.evidence_counts:
+            raise ValueError("Audit evidence counts mismatch.")
         qualification = decode(audit.qualification, Qualification, "qualifications", audit.audit_id)
-        replayed = evaluate(
-            audit.run_id,
-            audit.audit_id,
-            config,
-            audit.finished_at,
-            identity,
-            host,
-            domain,
-            results,
-            rules,
-            audit.slots[4].reason,
-        )
+        qualify_failed = "qualification_failed" in audit.processing_issues
+        qualify_limited = "qualification_size_limit" in audit.processing_issues
+        if qualify_failed and qualify_limited:
+            raise ValueError("Inconsistent qualification recovery.")
+        if qualify_failed or qualify_limited:
+            replayed = incomplete_qualification(
+                audit.run_id,
+                audit.audit_id,
+                config,
+                audit.finished_at,
+                identity,
+                host,
+                "qualification_failed" if qualify_failed else "qualification_size_limit",
+            )
+        else:
+            replayed = evaluate(
+                audit.run_id,
+                audit.audit_id,
+                config,
+                audit.finished_at,
+                identity,
+                host,
+                domain,
+                results,
+                rules,
+                audit.slots[4].reason,
+            )
+        validate_rule_evidence(qualification, results)
         if replayed != qualification:
             raise ValueError("Qualification replay differs from persisted decision.")
         candidate_ref = candidate_refs.get(audit.audit_id)
@@ -237,14 +364,14 @@ def validate_run(
             ):
                 raise ValueError("Reused occurrence identity mismatch.")
         else:
-            expected = {"invalid": "invalid_target", "unresolved": "identity_unresolved"}.get(
+            disposition = {"invalid": "invalid_target", "unresolved": "identity_unresolved"}.get(
                 audit.status, "audited_new"
             )
             if (
                 audit.audit_id in linked
                 or occurrence.seed_id != audit.first_seed_id
                 or occurrence.identity_ref != audit.slots[0].artifact
-                or occurrence.disposition != expected
+                or occurrence.disposition != disposition
                 or (
                     audit.hostname is not None
                     and original_identity_inputs[audit.audit_id] != seed.original_url
@@ -254,8 +381,8 @@ def validate_run(
             linked.add(audit.audit_id)
     if linked != set(audits):
         raise ValueError("An audit is missing its owning occurrence.")
-    if any(item.audit_id not in audits for item in batch.quota):
-        raise ValueError("Registry decision references a missing audit.")
+    if decision is not None:
+        raise ValueError("Registry decisions do not follow the audit sequence.")
     if batch != summarize(
         manifest,
         imported,

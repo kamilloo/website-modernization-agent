@@ -14,7 +14,7 @@ from ..models.registration import MAX_REGISTRATION_OUTPUT
 from ..models.technology import MAX_TECHNOLOGY_OUTPUT
 from ..models.tls import MAX_TLS_OUTPUT
 from ..models.tool import ToolStatus
-from ..models.web import WebHostname
+from ..models.web import WebHostname, WebOrigin
 from ..network.policy import MAX_OUTPUT, ResolverConfig, require_resolver
 
 type ToolID = Literal["T01", "T02", "T03", "T04", "T05", "T06"]
@@ -75,7 +75,7 @@ type FileKind = Literal[
 
 class Record(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid", allow_inf_nan=False)
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.1"] = "1.1"
 
 
 class RunSettings(Record):
@@ -108,7 +108,7 @@ class RunConfig(Record):
     registry_version: Literal["1.0"] = "1.0"
     registry_sha256: Digest
     registry_access: Literal["unverified", "approved"]
-    rules_version: Literal["1.0"] = "1.0"
+    rules_version: Literal["1.1"] = "1.1"
     rules_sha256: Digest
     input_sha256: Digest
     input_bytes: Count
@@ -214,7 +214,8 @@ class ToolSlot(Record):
     state: Literal["executed", "skipped", "blocked_by_workflow", "failed_to_execute"]
     status: ToolStatus | None = None
     artifact: ArtifactRef | None = None
-    reason: str
+    reason: Annotated[str, Field(min_length=1, max_length=96)]
+    observations_retained: bool = False
     duration_ms: Count = 0
 
     @model_validator(mode="after")
@@ -226,7 +227,7 @@ class ToolSlot(Record):
                 or self.status is None
             ):
                 raise ValueError("Executed slot requires the original tool result.")
-        elif self.status is not None or self.artifact is not None:
+        elif self.status is not None or self.artifact is not None or self.observations_retained:
             raise ValueError("Unexecuted slot cannot reference a result.")
         return self
 
@@ -243,6 +244,7 @@ class EvidenceRef(Record):
 
 class ScopedRule(Record):
     scope: WebHostname | None = None
+    origin: WebOrigin | None = None
     state: State
     reason: str
     evidence: tuple[EvidenceRef, ...] = ()
@@ -252,6 +254,8 @@ class ScopedRule(Record):
 
     @model_validator(mode="after")
     def check_evidence(self) -> Self:
+        if self.origin is not None and self.origin.split("://", 1)[1] != self.scope:
+            raise ValueError("Rule origin must match its hostname scope.")
         if self.state in {"matched", "not_matched"} and not self.evidence:
             raise ValueError("A decisive observation requires evidence.")
         if self.review and not (self.evidence or self.missing):
@@ -283,7 +287,7 @@ class Qualification(Record):
     run_id: UUID
     audit_id: UUID
     config_sha256: Digest
-    rules_version: Literal["1.0"] = "1.0"
+    rules_version: Literal["1.1"] = "1.1"
     rules_sha256: Digest
     evaluated_at: UtcDatetime
     status: Outcome
@@ -295,6 +299,28 @@ class Qualification(Record):
         if tuple(rule.rule_id for rule in self.rules) != RULES:
             raise ValueError("Expected eight ordered rule results.")
         return self
+
+
+type ProcessingIssue = Literal[
+    "qualification_failed",
+    "qualification_size_limit",
+    "evidence_index_failed",
+    "audit_construction_failed",
+]
+
+
+def missing_slots(slots: tuple[ToolSlot, ...]) -> tuple[str, ...]:
+    return tuple(
+        slot.tool_id + ":" + slot.reason
+        for slot in slots
+        if slot.status != ToolStatus.SUCCESS and not slot.observations_retained
+    )
+
+
+def incomplete_slots(slots: tuple[ToolSlot, ...]) -> tuple[str, ...]:
+    return tuple(
+        slot.tool_id + ":" + slot.reason for slot in slots if slot.status != ToolStatus.SUCCESS
+    )
 
 
 class AuditReport(Record):
@@ -309,11 +335,13 @@ class AuditReport(Record):
     finished_at: UtcDatetime
     duration_ms: Count
     slots: tuple[ToolSlot, ...]
-    evidence: tuple[EvidenceRef, ...]
+    evidence_counts: dict[ToolID, Count]
     qualification: ArtifactRef
     executed_slots: Count
     completed_slots: Count
     missing_prerequisites: tuple[str, ...]
+    incomplete_assessments: tuple[str, ...]
+    processing_issues: tuple[ProcessingIssue, ...] = ()
 
     @model_validator(mode="after")
     def check_audit(self) -> Self:
@@ -331,16 +359,15 @@ class AuditReport(Record):
             or self.executed_slots != sum(item.state == "executed" for item in self.slots)
             or self.completed_slots != sum(item.status == ToolStatus.SUCCESS for item in self.slots)
             or (
-                has_identity and (self.status == "complete") != (self.completed_slots == len(TOOLS))
+                has_identity
+                and (self.status == "complete")
+                != (self.completed_slots == len(TOOLS) and not self.processing_issues)
             )
-            or self.missing_prerequisites
-            != tuple(
-                item.tool_id + ":" + item.reason
-                for item in self.slots
-                if item.state != "executed"
-                or item.status in {ToolStatus.BLOCKED, ToolStatus.SKIPPED}
-            )
-            or len({(e.execution_id, e.evidence_id) for e in self.evidence}) != len(self.evidence)
+            or self.missing_prerequisites != missing_slots(self.slots)
+            or self.incomplete_assessments != incomplete_slots(self.slots)
+            or self.evidence_counts.keys()
+            != {item.tool_id for item in self.slots if item.state == "executed"}
+            or len(set(self.processing_issues)) != len(self.processing_issues)
         ):
             raise ValueError("Inconsistent audit.")
         return self
@@ -370,17 +397,118 @@ class CandidateReport(Record):
         return self
 
 
+type QuotaReason = Literal[
+    "unsupported_registry",
+    "registry_access_unverified",
+    "registry_quota_unverified",
+    "registry_access_denied",
+    "registry_backoff_unknown",
+    "registry_dispatch_unresolved",
+    "registry_reservation_active",
+    "registry_cooldown",
+    "registry_quota_exhausted",
+    "registry_reserved",
+]
+type QuotaStop = Literal[
+    "registry_access_denied", "registry_backoff_unknown", "registry_dispatch_unresolved"
+]
+QUOTA_TRANSACTIONS: Literal[4] = 4
+
+
 class QuotaDecision(Record):
     audit_id: UUID
-    registry_id: str | None
-    source: str
-    policy_version: str
+    registry_id: Literal["nask-pl"] | None
+    manifest_access: Literal["unverified", "approved"]
+    manifest_version: Literal["1.0"]
+    source: Annotated[str, Field(min_length=1, max_length=256)]
+    policy_version: Annotated[str, Field(min_length=1, max_length=64)]
     decided_at: UtcDatetime
-    reason: str
-    reserved_transactions: Count = 0
+    elapsed_seconds: Annotated[float, Field(ge=0)]
+    finished_seconds: Annotated[float, Field(ge=0)] | None = None
+    reason: QuotaReason
+    reserved_transactions: Literal[0, 4] = 0
+    policy_transactions: Annotated[int, Field(gt=0)] | None = None
+    policy_minimum_interval: Annotated[int, Field(ge=1, le=86400)] | None = None
     remaining: Count | None = None
-    response_status: int | None = None
-    cooldown_seconds: Count | None = None
+    response_status: Annotated[int, Field(ge=200, le=599)] | None = None
+    cooldown_seconds: Annotated[int, Field(ge=1, le=86400)] | None = None
+    retry_after_seconds: Annotated[int, Field(ge=0, le=86400)] | None = None
+    stop_reason: QuotaStop | None = None
+
+    @model_validator(mode="after")
+    def check_decision(self) -> Self:
+        reserved = self.reason == "registry_reserved"
+        policy = self.policy_transactions
+        if (
+            (self.registry_id is None) != (self.reason == "unsupported_registry")
+            or reserved != (self.reserved_transactions == QUOTA_TRANSACTIONS)
+            or (policy is None) != (self.policy_minimum_interval is None)
+            or (policy is None) != (self.remaining is None)
+            or (
+                policy is not None
+                and (
+                    self.registry_id is None
+                    or self.manifest_access != "approved"
+                    or self.remaining is None
+                    or self.remaining + self.reserved_transactions > policy
+                )
+            )
+            or (
+                self.reason
+                not in {
+                    "unsupported_registry",
+                    "registry_access_unverified",
+                    "registry_quota_unverified",
+                }
+            )
+            != (policy is not None)
+            or (
+                self.registry_id is not None
+                and (self.manifest_access == "unverified")
+                != (self.reason == "registry_access_unverified")
+            )
+            or (
+                self.finished_seconds is not None
+                and (
+                    not reserved
+                    or self.finished_seconds < self.elapsed_seconds
+                    or self.cooldown_seconds is None
+                    or self.policy_minimum_interval is None
+                    or self.cooldown_seconds < self.policy_minimum_interval
+                )
+            )
+            or (
+                self.retry_after_seconds is not None
+                and (
+                    self.response_status != 429
+                    or self.cooldown_seconds is None
+                    or self.cooldown_seconds < self.retry_after_seconds
+                )
+            )
+            or (
+                (self.response_status in {401, 403})
+                != (self.stop_reason == "registry_access_denied")
+            )
+            or (
+                (self.response_status == 429 and self.retry_after_seconds is None)
+                != (self.stop_reason == "registry_backoff_unknown")
+            )
+            or (
+                self.stop_reason == "registry_dispatch_unresolved"
+                and self.response_status is not None
+            )
+            or (
+                self.finished_seconds is None
+                and (
+                    self.cooldown_seconds is not None
+                    or self.response_status is not None
+                    or self.retry_after_seconds is not None
+                    or self.stop_reason is not None
+                )
+            )
+        ):
+            raise ValueError("Inconsistent registry quota decision.")
+        return self
 
 
 class GroupReport(Record):
@@ -436,6 +564,7 @@ class BatchReport(Record):
     candidate_numerator: Count
     candidate_denominator: Count
     registry_request_count: Count | None
+    registry_reserved_transactions: Count
     quota: tuple[QuotaDecision, ...]
 
     @model_validator(mode="after")
@@ -452,6 +581,20 @@ class BatchReport(Record):
             or sum(group.accepted for group in self.groups) != self.accepted
             or len({group.group_id for group in self.groups}) != len(self.groups)
             or len(ids) != len(self.audits)
+            or any(
+                max(decision.elapsed_seconds, decision.finished_seconds or 0)
+                > (self.duration_ms + 1) / 1000
+                for decision in self.quota
+            )
+            or len({decision.audit_id for decision in self.quota}) != len(self.quota)
+            or any(decision.audit_id not in ids for decision in self.quota)
+            or any(
+                decision.reserved_transactions and decision.finished_seconds is None
+                for decision in self.quota
+            )
+            or self.registry_reserved_transactions
+            != sum(decision.reserved_transactions for decision in self.quota)
+            or self.registry_request_count != (None if self.registry_reserved_transactions else 0)
             or self.unique_valid + self.invalid + self.unresolved != len(ids)
             or {ref.identity for ref in self.qualifications} != ids
             or len(self.qualifications) != len(ids)

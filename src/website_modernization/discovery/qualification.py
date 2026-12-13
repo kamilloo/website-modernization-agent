@@ -19,6 +19,7 @@ from .contracts import (
     RULES,
     EvidenceRef,
     Outcome,
+    ProcessingIssue,
     Qualification,
     RuleID,
     RuleResult,
@@ -29,12 +30,12 @@ from .contracts import (
 )
 from .observations import EvidenceIndex, Result, evidence_reference
 
-RULES_SHA256 = "f82ed022878b0006f088767be5e47904a688536a8f88bb208deaa4ce19186fac"
+RULES_SHA256 = "f99e01a0deda02d7ff98316c69ea4075f67e12eab3cd61aaf2e8a76d3b32349e"
 
 
 class RuleConfig(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
-    version: Literal["1.0"]
+    version: Literal["1.1"]
     rules: tuple[RuleID, ...]
     renewal_window_seconds: Literal[2592000]
     legacy_version_policy: None
@@ -43,7 +44,7 @@ class RuleConfig(BaseModel):
 
 
 def load_rules() -> RuleConfig:
-    raw = files(__package__).joinpath("rules-v1.json").read_bytes()
+    raw = files(__package__).joinpath("rules-v1.1.json").read_bytes()
     if sha256(raw).hexdigest() != RULES_SHA256:
         raise ValueError("Rule manifest integrity check failed.")
     rules = RuleConfig.model_validate_json(raw)
@@ -103,9 +104,11 @@ def scoped(
     state: State = "unknown",
     review: bool = False,
     opportunity: str | None = None,
+    origin: str | None = None,
 ) -> ScopedRule:
     return ScopedRule(
         scope=host,
+        origin=origin,
         state=state,
         reason=reason,
         evidence=tuple({(item.execution_id, item.evidence_id): item for item in evidence}.values()),
@@ -209,7 +212,9 @@ class WebObservations:
     http_evidence: EvidenceIndex | None
     tls_evidence: EvidenceIndex | None
 
-    def assess(self, host: str) -> dict[RuleID, ScopedRule]:
+    def assess(
+        self, host: str, reviews: list[tuple[RuleID, ScopedRule]] | None = None
+    ) -> dict[RuleID, ScopedRule]:
         probes = tuple(p for p in self.http.probes if p.hostname == host) if self.http else ()
         plain = next((p for p in probes if p.scheme == "http"), None)
         secure = next((p for p in probes if p.scheme == "https"), None)
@@ -218,6 +223,7 @@ class WebObservations:
         passed: tuple[EvidenceRef, ...] = ()
         rejected: tuple[EvidenceRef, ...] = ()
         diagnostic: tuple[EvidenceRef, ...] = ()
+        tls_rejection: tuple[EvidenceRef, ...] = ()
         if tls and verified:
             trust = observed(
                 self.tls_evidence,
@@ -233,6 +239,7 @@ class WebObservations:
             if verified.verification_passed is True:
                 passed = trust
             if verified.verification_passed is False and trust:
+                tls_rejection = trust
                 reason = observed(
                     self.tls_evidence,
                     "tls.verify_reason",
@@ -272,101 +279,112 @@ class WebObservations:
                 chain = chain_refs(self.http_evidence, plain)
                 secure_final = https_refs(self.http_evidence, plain)
                 redirect = chain + secure_final if chain and secure_final else ()
-        http_trust = tuple(
-            ref
-            for probe in probes
-            if probe.final_origin == "https://" + host
-            for ref in https_refs(self.http_evidence, probe)
+        # Include verified redirect connections and connections from another planned probe.
+        # A chain that leaves the plan cannot establish trust for an in-scope hostname.
+        planned = (
+            frozenset(web_hosts(self.http.hostname, self.http.registrable_domain))
+            if self.http
+            else frozenset()
         )
-        http_rejected = tuple(
-            ref
-            for probe in probes
-            for hop in probe.hops
-            if hop.origin == "https://" + host
-            and hop.error is not None
-            and hop.error.code == "tls_verification_failed"
-            for ref in observed(
-                self.http_evidence,
-                "http.tls_verified",
-                False,
-                hop.origin,
-                hop.observed_at,
-                probe=probe.probe_id,
-                observation=hop.hop_id,
+        http_observations: dict[bool, list[EvidenceRef]] = {True: [], False: []}
+        if self.http:
+            for probe in self.http.probes:
+                for hop in probe.hops:
+                    if host_of(hop.origin) not in planned:
+                        break
+                    if hop.origin != "https://" + host or hop.tls_verified is None:
+                        continue
+                    http_observations[hop.tls_verified].extend(
+                        observed(
+                            self.http_evidence,
+                            "http.tls_verified",
+                            hop.tls_verified,
+                            hop.origin,
+                            hop.observed_at,
+                            probe=probe.probe_id,
+                            observation=hop.hop_id,
+                            verified=hop.tls_verified,
+                        )
+                    )
+        http_trust = tuple(http_observations[True])
+        contradicted = bool((passed or http_trust) and (tls_rejection or http_observations[False]))
+        if contradicted and reviews is not None:
+            reviews.append(
+                (
+                    "R02",
+                    scoped(
+                        host,
+                        "contradictory_certificate_observations",
+                        passed + tls_rejection + http_trust + tuple(http_observations[False]),
+                        review=True,
+                    ),
+                )
             )
-        )
-        conflict = (rejected and http_trust) or (passed and http_rejected)
         r01 = scoped(host, "https_availability_unresolved")
         r02 = scoped(host, "verified_certificate_outcome_unavailable")
-        if conflict:
-            refs = rejected + http_trust + passed + http_rejected
-            r01 = r02 = scoped(host, "contradictory_certificate_observations", refs, review=True)
-        else:
-            if passed or http_trust:
-                r01 = scoped(
-                    host, "verified_https_observed", passed + http_trust, state="not_matched"
+        if working_http and rejected and not contradicted:
+            r01 = scoped(
+                host,
+                "http_works_certificate_rejected",
+                working_http + rejected,
+                state="matched",
+                opportunity="https_remediation",
+            )
+        elif passed or http_trust:
+            r01 = scoped(host, "verified_https_observed", passed + http_trust, state="not_matched")
+        elif working_http and secure and tls and verified and secure.hops:
+            hop = secure.hops[-1]
+            transport_codes = {"transport_error", "tls_protocol_error"}
+            if (
+                hop.origin == secure.initial_origin
+                and hop.peer
+                and verified.peer
+                and hop.status_code is None
+                and secure.error
+                and verified.error
+                and secure.error.code in transport_codes
+                and verified.error.code in transport_codes
+            ):
+                http_failure = observed(
+                    self.http_evidence,
+                    "http.duration_ms",
+                    hop.duration_ms,
+                    hop.origin,
+                    hop.observed_at,
+                    probe=secure.probe_id,
+                    observation=hop.hop_id,
                 )
-            elif working_http and rejected:
-                r01 = scoped(
+                handshake = verified.tls_handshake_completed
+                tls_failure = observed(
+                    self.tls_evidence,
+                    "tls.handshake_completed",
+                    handshake,
                     host,
-                    "http_works_certificate_rejected",
-                    working_http + rejected,
-                    state="matched",
-                    opportunity="https_remediation",
+                    verified.observed_at,
+                    probe=tls.probe_id,
+                    observation=verified.attempt_id,
+                    mode="verified",
+                    kind=EvidenceType.UNKNOWN if handshake is None else EvidenceType.OBSERVED,
                 )
-            elif working_http and secure and tls and verified and secure.hops:
-                hop = secure.hops[-1]
-                transport_codes = {"transport_error", "tls_protocol_error"}
-                if (
-                    hop.origin == secure.initial_origin
-                    and hop.peer
-                    and verified.peer
-                    and hop.status_code is None
-                    and secure.error
-                    and verified.error
-                    and secure.error.code in transport_codes
-                    and verified.error.code in transport_codes
-                ):
-                    http_failure = observed(
-                        self.http_evidence,
-                        "http.duration_ms",
-                        hop.duration_ms,
-                        hop.origin,
-                        hop.observed_at,
-                        probe=secure.probe_id,
-                        observation=hop.hop_id,
-                    )
-                    handshake = verified.tls_handshake_completed
-                    tls_failure = observed(
-                        self.tls_evidence,
-                        "tls.handshake_completed",
-                        handshake,
+                if http_failure and tls_failure:
+                    r01 = scoped(
                         host,
-                        verified.observed_at,
-                        probe=tls.probe_id,
-                        observation=verified.attempt_id,
-                        mode="verified",
-                        kind=EvidenceType.UNKNOWN if handshake is None else EvidenceType.OBSERVED,
+                        "corroborated_transport_failure_review",
+                        working_http + http_failure + tls_failure,
+                        review=True,
                     )
-                    if http_failure and tls_failure:
-                        r01 = scoped(
-                            host,
-                            "corroborated_transport_failure_review",
-                            working_http + http_failure + tls_failure,
-                            review=True,
-                        )
-            if rejected:
-                r02 = scoped(
-                    host,
-                    "verified_certificate_rejected",
-                    rejected,
-                    state="matched",
-                    opportunity="certificate_remediation",
-                )
-            elif passed:
-                r02 = scoped(host, "verified_certificate_passed", passed, state="not_matched")
-            elif diagnostic:
-                r02 = scoped(host, "expired_diagnostic_leaf", diagnostic, review=True)
+        if rejected:
+            r02 = scoped(
+                host,
+                "verified_certificate_rejected",
+                rejected,
+                state="matched",
+                opportunity="certificate_remediation",
+            )
+        elif passed:
+            r02 = scoped(host, "verified_certificate_passed", passed, state="not_matched")
+        elif diagnostic:
+            r02 = scoped(host, "expired_diagnostic_leaf", diagnostic, review=True)
         r03 = scoped(host, "redirect_outcome_unresolved")
         if working_http:
             r03 = scoped(
@@ -378,10 +396,20 @@ class WebObservations:
             )
         elif redirect:
             r03 = scoped(host, "verified_https_redirect", redirect, state="not_matched")
-        downgraded = next((probe for probe in probes if probe.downgrade), None)
-        if downgraded:
-            refs = chain_refs(self.http_evidence, downgraded)
-            r03 = scoped(host, "redirect_downgrade", refs, review=True)
+        if reviews is not None:
+            for probe in probes:
+                if probe.downgrade:
+                    reviews.append(
+                        (
+                            "R03",
+                            scoped(
+                                host,
+                                "redirect_downgrade",
+                                chain_refs(self.http_evidence, probe),
+                                review=True,
+                            ),
+                        )
+                    )
         errors = tuple(
             ref
             for probe in probes
@@ -500,14 +528,26 @@ def technology_rules(
         )
     data = result.data
     source = {item.artifact_id: item for item in http.artifacts}
+    probes = {probe.probe_id: probe for probe in http.probes}
+    eligible = {
+        str(artifact.artifact_id): artifact
+        for artifact in http.artifacts
+        if (probe := probes.get(artifact.probe_id)) is not None
+        and probe.initial_origin == artifact.requested_origin
+        and probe.final_origin == artifact.final_origin
+        and probe.hops
+        and probe.hops[-1].hop_id == artifact.hop_id
+        and all(host_of(hop.origin) in hosts for hop in probe.hops)
+        and probe.redirect_outcome in {"followed", "not_redirected"}
+    }
     complete = {
         item.artifact_id
         for item in data.artifacts
         if item.state == "analyzed"
         and item.artifact_id in source
         and source[item.artifact_id].complete
-        and source[item.artifact_id].requested_origin == item.origin
-        and host_of(item.origin) in hosts
+        and str(item.artifact_id) in eligible
+        and source[item.artifact_id].final_origin == item.origin
     }
     index = {item.evidence_id: item for item in result.evidence}
     static = []
@@ -518,34 +558,44 @@ def technology_rules(
         if finding.confidence == "low" or not supports:
             continue
         if not all(
-            any(
-                str(artifact.artifact_id) == support.details.get("artifact_id")
-                and artifact.requested_origin == artifact.final_origin == finding.origin
-                for artifact in http.artifacts
-            )
+            isinstance(artifact_id := support.details.get("artifact_id"), str)
+            and artifact_id in eligible
+            and eligible[artifact_id].final_origin == finding.origin
             for support in supports
         ):
             continue
         host = host_of(finding.origin)
-        if host not in hosts:
-            continue
-        refs = tuple(
-            evidence_reference(result.execution_id, evidence) for evidence in (item, *supports)
-        )
+        # The validated finding links all marker IDs, which remain in the T06 envelope.
+        refs = (evidence_reference(result.execution_id, item),)
         if finding.category == "static_generator" and any(
             str(identifier) == support.details.get("artifact_id")
             for identifier in complete
             for support in supports
         ):
             static.append(
-                scoped(host, "static_indicator_informational_content_unknown", refs, review=True)
+                scoped(
+                    host,
+                    "static_indicator_informational_content_unknown",
+                    refs,
+                    review=True,
+                    origin=finding.origin,
+                )
             )
         if finding.category == "ecommerce" or finding.technology_id in {"payment", "booking"}:
             complexity.append(
-                scoped(host, "functional_dependency_indicator", refs, state="matched", review=True)
+                scoped(
+                    host,
+                    "functional_dependency_indicator",
+                    refs,
+                    state="matched",
+                    review=True,
+                    origin=finding.origin,
+                )
             )
         elif finding.technology_id == "form":
-            complexity.append(scoped(host, "form_dependency_question", refs, review=True))
+            complexity.append(
+                scoped(host, "form_dependency_question", refs, review=True, origin=finding.origin)
+            )
     analyzed = (
         bool(complete)
         and {item.artifact_id for item in data.artifacts} == source.keys()
@@ -595,9 +645,12 @@ def evaluate(
         web = WebObservations(
             http, tls, EvidenceIndex.from_result(http_result), EvidenceIndex.from_result(tls_result)
         )
-        per_host = [web.assess(name) for name in hosts]
+        reviews: list[tuple[RuleID, ScopedRule]] = []
+        per_host = [web.assess(name, reviews) for name in hosts]
         for rule in RULES:
             scopes[rule] = tuple(item[rule] for item in per_host if rule in item)
+        for rule, review in reviews:
+            scopes[rule] += (review,)
         external = []
         if http:
             for probe in http.probes:
@@ -685,4 +738,31 @@ def evaluate(
         status=outcome,
         rules=tuple(ordered),
         limitations=tuple(limitations),
+    )
+
+
+def incomplete_qualification(
+    run_id: UUID,
+    audit_id: UUID,
+    config: RunConfig,
+    evaluated_at: datetime,
+    identity: Literal["valid", "invalid", "unresolved"],
+    host: str | None,
+    reason: ProcessingIssue,
+) -> Qualification:
+    state: State = "not_applicable" if identity == "invalid" else "unknown"
+    return Qualification.model_validate(
+        {
+            "run_id": run_id,
+            "audit_id": audit_id,
+            "config_sha256": config.config_sha256,
+            "rules_sha256": config.rules_sha256,
+            "evaluated_at": evaluated_at,
+            "status": "INVALID_TARGET" if identity == "invalid" else "INSUFFICIENT_DATA",
+            "rules": tuple(
+                RuleResult(rule_id=rule, state=state, scoped=(scoped(host, reason, state=state),))
+                for rule in RULES
+            ),
+            "limitations": (reason, "original_tool_results_retained"),
+        }
     )
