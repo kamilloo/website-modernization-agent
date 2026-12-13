@@ -1,0 +1,381 @@
+{
+  "audit": {
+    "schema_version": "1.1",
+    "run_id": "cd32cfc7-0f69-487f-b53f-8009fb4f9613",
+    "audit_id": "bb607262-2600-47c2-8696-f5eb63e144a8",
+    "config_sha256": "ada025ebfb4846ee4bd2119b2b1e2bd52ef8ca2d3bddfc49cab9e6f943669f41",
+    "hostname": "shop.example.pl",
+    "registrable_domain": "example.pl",
+    "first_seed_id": "1be520b7-f683-49f0-af38-cf38dfa10eae",
+    "status": "partial",
+    "started_at": "2026-12-13T18:49:02.802209Z",
+    "finished_at": "2026-12-13T18:49:03.414960Z",
+    "duration_ms": 0,
+    "slots": [
+      {
+        "schema_version": "1.1",
+        "tool_id": "T01",
+        "state": "executed",
+        "status": "success",
+        "artifact": {
+          "schema_version": "1.1",
+          "kind": "tools",
+          "identity": "41be2da5-46e0-4efe-9c69-466c515c73d0",
+          "sha256": "5fb3f60bbb433f98c5f2a3e51a251b1fd5209af062e2cbf1b36d9d83181c6704",
+          "bytes": 5279,
+          "tool_id": "T01",
+          "tool_version": "0.1.1"
+        },
+        "reason": "tool_returned",
+        "observations_retained": true,
+        "duration_ms": 0
+      },
+      {
+        "schema_version": "1.1",
+        "tool_id": "T02",
+        "state": "executed",
+        "status": "success",
+        "artifact": {
+          "schema_version": "1.1",
+          "kind": "tools",
+          "identity": "893c3c18-c171-4253-b1d4-05e9e6490fb5",
+          "sha256": "a3d55b08668f002893b64dfc1584a875c375914547a0b5d0190bc94468238c64",
+          "bytes": 17823,
+          "tool_id": "T02",
+          "tool_version": "0.1.0"
+        },
+        "reason": "tool_returned",
+        "observations_retained": true,
+        "duration_ms": 0
+      },
+      {
+        "schema_version": "1.1",
+        "tool_id": "T03",
+        "state": "executed",
+        "status": "partial",
+        "artifact": {
+          "schema_version": "1.1",
+          "kind": "tools",
+          "identity": "393d4cd4-fb92-4594-9945-05224dee2e3b",
+          "sha256": "1e9afab9dba63d6fc82b4f96dfd81e9936ffa97cfa074e936f9b64e3f295fb9d",
+          "bytes": 21694,
+          "tool_id": "T03",
+          "tool_version": "0.1.0"
+        },
+        "reason": "tool_returned",
+        "observations_retained": true,
+        "duration_ms": 0
+      },
+      {
+        "schema_version": "1.1",
+        "tool_id": "T04",
+        "state": "executed",
+        "status": "success",
+        "artifact": {
+          "schema_version": "1.1",
+          "kind": "tools",
+          "identity": "56222985-a160-46e4-bd33-c5158422da2a",
+          "sha256": "7c464115f2d6c01ca015c90c03a923d796230e8390d2196904a007522de08fc4",
+          "bytes": 23093,
+          "tool_id": "T04",
+          "tool_version": "0.1.0"
+        },
+        "reason": "tool_returned",
+        "observations_retained": true,
+        "duration_ms": 0
+      },
+      {
+        "schema_version": "1.1",
+        "tool_id": "T05",
+        "state": "executed",
+        "status": "blocked",
+        "artifact": {
+          "schema_version": "1.1",
+          "kind": "tools",
+          "identity": "2b03eca9-7034-4fd8-b1fa-ee123bc0d08e",
+          "sha256": "095762c82549ed0e4203e0bbd785cfef10a31a9d9f6b46cbc928fb785bcf1d3a",
+          "bytes": 1305,
+          "tool_id": "T05",
+          "tool_version": "0.1.0"
+        },
+        "reason": "registry_access_unverified",
+        "observations_retained": false,
+        "duration_ms": 0
+      },
+      {
+        "schema_version": "1.1",
+        "tool_id": "T06",
+        "state": "executed",
+        "status": "partial",
+        "artifact": {
+          "schema_version": "1.1",
+          "kind": "tools",
+          "identity": "07d9bd65-5c83-44e3-bbfb-65e8fcf0cecd",
+          "sha256": "7e066a42ac1e0fba69febf1b5ba9e59e658cf67c26e3d3e2075bd222f6c19446",
+          "bytes": 1226,
+          "tool_id": "T06",
+          "tool_version": "0.1.0"
+        },
+        "reason": "incomplete_coverage",
+        "observations_retained": true,
+        "duration_ms": 0
+      }
+    ],
+    "evidence_counts": {
+      "T01": 6,
+      "T02": 29,
+      "T03": 18,
+      "T04": 20,
+      "T05": 0,
+      "T06": 0
+    },
+    "qualification": {
+      "schema_version": "1.1",
+      "kind": "qualifications",
+      "identity": "bb607262-2600-47c2-8696-f5eb63e144a8",
+      "sha256": "e2af8759889d49604b19f9614385b4483c8260b5a8d8ca5b063e39dad3edfe95",
+      "bytes": 3395,
+      "tool_id": null,
+      "tool_version": null
+    },
+    "executed_slots": 6,
+    "completed_slots": 3,
+    "missing_prerequisites": [
+      "T05:registry_access_unverified"
+    ],
+    "incomplete_assessments": [
+      "T03:tool_returned",
+      "T05:registry_access_unverified",
+      "T06:incomplete_coverage"
+    ],
+    "processing_issues": []
+  },
+  "candidate": {
+    "schema_version": "1.1",
+    "candidate_id": "1a2be11e-e57a-4713-a599-d14caac5fb2d",
+    "run_id": "cd32cfc7-0f69-487f-b53f-8009fb4f9613",
+    "audit_id": "bb607262-2600-47c2-8696-f5eb63e144a8",
+    "hostname": "shop.example.pl",
+    "qualification": {
+      "schema_version": "1.1",
+      "kind": "qualifications",
+      "identity": "bb607262-2600-47c2-8696-f5eb63e144a8",
+      "sha256": "e2af8759889d49604b19f9614385b4483c8260b5a8d8ca5b063e39dad3edfe95",
+      "bytes": 3395,
+      "tool_id": null,
+      "tool_version": null
+    },
+    "opportunities": [
+      {
+        "schema_version": "1.1",
+        "scope": "shop.example.pl",
+        "origin": null,
+        "state": "matched",
+        "reason": "verified_certificate_rejected",
+        "evidence": [
+          {
+            "schema_version": "1.1",
+            "execution_id": "56222985-a160-46e4-bd33-c5158422da2a",
+            "evidence_id": "6e884cb7-23fa-416d-a8b5-ffd2f92ec4a3",
+            "probe_id": "f9a60e37-c74f-42ba-9e45-3e5ce6d9f0ee",
+            "hop_id": null,
+            "attempt_id": "ea2181e0-a79c-4b16-b09d-fc40da3abe15",
+            "artifact_id": null,
+            "query_id": null
+          },
+          {
+            "schema_version": "1.1",
+            "execution_id": "56222985-a160-46e4-bd33-c5158422da2a",
+            "evidence_id": "53bef951-5a8a-41d4-a4fc-2d4092d40f7f",
+            "probe_id": "f9a60e37-c74f-42ba-9e45-3e5ce6d9f0ee",
+            "hop_id": null,
+            "attempt_id": "ea2181e0-a79c-4b16-b09d-fc40da3abe15",
+            "artifact_id": null,
+            "query_id": null
+          }
+        ],
+        "missing": [],
+        "review": false,
+        "opportunity": "certificate_remediation"
+      }
+    ],
+    "unresolved_questions": [
+      "domain_renewal",
+      "email_and_backend_dependencies",
+      "functional_dependencies",
+      "actual_costs",
+      "owner_requirements"
+    ],
+    "limitations": [
+      "legacy_version_policy_unavailable",
+      "informational_classifier_unavailable",
+      "technical_observations_only",
+      "absence_of_detection_is_not_absence",
+      "registry_access_unverified"
+    ]
+  },
+  "batch": {
+    "schema_version": "1.1",
+    "run_id": "cd32cfc7-0f69-487f-b53f-8009fb4f9613",
+    "config_sha256": "ada025ebfb4846ee4bd2119b2b1e2bd52ef8ca2d3bddfc49cab9e6f943669f41",
+    "started_at": "2026-12-13T18:49:02.794083Z",
+    "finished_at": "2026-12-13T18:49:03.430809Z",
+    "duration_ms": 0,
+    "state": "partial",
+    "imported": {
+      "schema_version": "1.1",
+      "kind": "import",
+      "identity": "c076eb3b-1509-4198-bae8-50c717db7158",
+      "sha256": "660fa7d4a937a12c0d5199c7a8adee964e38a9bd804b61023991de2cc6b52d2e",
+      "bytes": 851,
+      "tool_id": null,
+      "tool_version": null
+    },
+    "occurrence_index": {
+      "schema_version": "1.1",
+      "kind": "occurrences",
+      "identity": "cd32cfc7-0f69-487f-b53f-8009fb4f9613",
+      "sha256": "e14e4c042d0acdef36ad605c498512e7cbcd8659274260892540bc334b1cade6",
+      "bytes": 652,
+      "tool_id": null,
+      "tool_version": null
+    },
+    "groups": [
+      {
+        "schema_version": "1.1",
+        "group_id": "synthetic",
+        "name": "Synthetic",
+        "accepted": 1,
+        "dispositions": {
+          "audited_new": 1
+        },
+        "audit_ids": [
+          "bb607262-2600-47c2-8696-f5eb63e144a8"
+        ],
+        "unique_valid": 1,
+        "outcomes": {
+          "CANDIDATE": 1,
+          "REQUIRES_REVIEW": 0,
+          "NOT_QUALIFIED": 0,
+          "INSUFFICIENT_DATA": 0,
+          "INVALID_TARGET": 0
+        },
+        "candidates": [
+          {
+            "schema_version": "1.1",
+            "kind": "candidates",
+            "identity": "bb607262-2600-47c2-8696-f5eb63e144a8",
+            "sha256": "c31380096f58e1d8162cd6babe3050854eed80da67cf4e3d534053a12934e3c5",
+            "bytes": 1559,
+            "tool_id": null,
+            "tool_version": null
+          }
+        ]
+      }
+    ],
+    "audits": [
+      {
+        "schema_version": "1.1",
+        "kind": "audits",
+        "identity": "bb607262-2600-47c2-8696-f5eb63e144a8",
+        "sha256": "efffb503d699b6fc853d98a91b54f11e091e56167d61aa61d42d9aaf8eed42a9",
+        "bytes": 3284,
+        "tool_id": null,
+        "tool_version": null
+      }
+    ],
+    "qualifications": [
+      {
+        "schema_version": "1.1",
+        "kind": "qualifications",
+        "identity": "bb607262-2600-47c2-8696-f5eb63e144a8",
+        "sha256": "e2af8759889d49604b19f9614385b4483c8260b5a8d8ca5b063e39dad3edfe95",
+        "bytes": 3395,
+        "tool_id": null,
+        "tool_version": null
+      }
+    ],
+    "candidates": [
+      {
+        "schema_version": "1.1",
+        "kind": "candidates",
+        "identity": "bb607262-2600-47c2-8696-f5eb63e144a8",
+        "sha256": "c31380096f58e1d8162cd6babe3050854eed80da67cf4e3d534053a12934e3c5",
+        "bytes": 1559,
+        "tool_id": null,
+        "tool_version": null
+      }
+    ],
+    "review_queue": [],
+    "input_records": 1,
+    "accepted": 1,
+    "rejected": 0,
+    "dispositions": {
+      "audited_new": 1
+    },
+    "unique_valid": 1,
+    "invalid": 0,
+    "unresolved": 0,
+    "outcomes": {
+      "CANDIDATE": 1,
+      "REQUIRES_REVIEW": 0,
+      "NOT_QUALIFIED": 0,
+      "INSUFFICIENT_DATA": 0,
+      "INVALID_TARGET": 0
+    },
+    "slot_counts": {
+      "T01:success": 1,
+      "T02:success": 1,
+      "T03:partial": 1,
+      "T04:success": 1,
+      "T05:blocked": 1,
+      "T06:partial": 1
+    },
+    "reason_counts": {
+      "T01:tool_returned": 1,
+      "T02:tool_returned": 1,
+      "T03:tool_returned": 1,
+      "T04:tool_returned": 1,
+      "T05:registry_access_unverified": 1,
+      "T06:incomplete_coverage": 1
+    },
+    "missing_data_counts": {
+      "R01": 1,
+      "R02": 0,
+      "R03": 1,
+      "R04": 1,
+      "R05": 1,
+      "R06": 1,
+      "R07": 1,
+      "R08": 1
+    },
+    "candidate_rate": 1.0,
+    "candidate_numerator": 1,
+    "candidate_denominator": 1,
+    "registry_request_count": 0,
+    "registry_reserved_transactions": 0,
+    "quota": [
+      {
+        "schema_version": "1.1",
+        "audit_id": "bb607262-2600-47c2-8696-f5eb63e144a8",
+        "registry_id": "nask-pl",
+        "manifest_access": "unverified",
+        "manifest_version": "1.0",
+        "source": "https://www.dns.pl/en/RDAP_in_NASK",
+        "policy_version": "1.0",
+        "decided_at": "2026-12-13T18:49:03.221810Z",
+        "elapsed_seconds": 0.0,
+        "finished_seconds": null,
+        "reason": "registry_access_unverified",
+        "reserved_transactions": 0,
+        "policy_transactions": null,
+        "policy_minimum_interval": null,
+        "remaining": null,
+        "response_status": null,
+        "cooldown_seconds": null,
+        "retry_after_seconds": null,
+        "stop_reason": null
+      }
+    ]
+  }
+}

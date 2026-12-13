@@ -1,0 +1,1 @@
+{"version":"1.1","rules":["R01","R02","R03","R04","R05","R06","R07","R08"],"renewal_window_seconds":2592000,"legacy_version_policy":null,"informational_content_classifier":null,"precedence":["INVALID_TARGET","REQUIRES_REVIEW","CANDIDATE","NOT_QUALIFIED","INSUFFICIENT_DATA"]}

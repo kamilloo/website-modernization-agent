@@ -33,7 +33,7 @@ class ImportFailure(Exception):
         self.code = code
 
 
-def _read_text(path: Path) -> str:
+def read_input(path: Path) -> bytes:
     try:
         # Nonblocking open prevents a FIFO substituted for the input from blocking.
         flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
@@ -43,12 +43,9 @@ def _read_text(path: Path) -> str:
             raw = stream.read(MAX_INPUT_BYTES + 1)
         if len(raw) > MAX_INPUT_BYTES:
             raise ImportFailure("Input exceeds the 5 MiB limit.")
-        content = raw.decode("utf-8-sig")
     except (OSError, ValueError):
         raise ImportFailure("Input could not be read as a local UTF-8 file.") from None
-    if not content.strip():
-        raise ImportFailure("Input file is empty.")
-    return content
+    return raw
 
 
 def _blank_to_none(value: object) -> object:
@@ -273,14 +270,31 @@ def _parse_csv(content: str, state: _Import) -> None:
         ) from None
 
 
+def _input_format(suffix: str) -> ImportFormat:
+    try:
+        return ImportFormat(suffix.lower().removeprefix("."))
+    except ValueError:
+        raise ImportFailure("Input must have a .json or .csv extension.") from None
+
+
 class ManualImporter:
     def fetch(self, path: Path) -> ImportResult:
+        input_format = _input_format(path.suffix)
+        return self._parse(read_input(path), input_format)
+
+    def parse(self, raw: bytes, suffix: str) -> ImportResult:
+        return self._parse(raw, _input_format(suffix))
+
+    def _parse(self, raw: bytes, input_format: ImportFormat) -> ImportResult:
+        if len(raw) > MAX_INPUT_BYTES:
+            raise ImportFailure("Input exceeds the 5 MiB limit.")
         state = _Import()
         try:
-            input_format = ImportFormat(path.suffix.lower().removeprefix("."))
-        except ValueError:
-            raise ImportFailure("Input must have a .json or .csv extension.") from None
-        content = _read_text(path)
+            content = raw.decode("utf-8-sig")
+        except UnicodeError:
+            raise ImportFailure("Input could not be read as a local UTF-8 file.") from None
+        if not content.strip():
+            raise ImportFailure("Input file is empty.")
         if input_format == ImportFormat.JSON:
             _parse_json(content, state)
         else:

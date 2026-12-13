@@ -1,6 +1,7 @@
 import re
 import subprocess
 import sys
+from concurrent.futures import CancelledError
 from datetime import UTC, datetime
 from ipaddress import IPv6Address
 from time import monotonic_ns
@@ -306,6 +307,8 @@ class DomainValidator:
                     retryable=False,
                 )
             )
+        except CancelledError:
+            raise
         except Exception:
             status = ToolStatus.FAILED
             target = REDACTED

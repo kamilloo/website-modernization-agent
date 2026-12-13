@@ -8,6 +8,8 @@ from typing import Never
 
 from pydantic import ValidationError
 
+from .discovery.contracts import RunSettings
+from .discovery.workflow import discover
 from .models.dns import DNSRequest, DNSResult
 from .models.domain import ValidatedDomain
 from .models.http import MAX_HTTP_OUTPUT, HTTPRequest, HTTPResult
@@ -42,6 +44,7 @@ class _ArgumentParser(argparse.ArgumentParser):
             "wma tls",
             "wma registration",
             "wma technology",
+            "wma discover",
         }:
             message = f"Invalid {self.prog.split()[-1]} arguments."
         super().error(message)
@@ -315,8 +318,19 @@ def main(
             sub.add_argument("--input", type=Path, required=True)
         sub.add_argument("--timeout", type=float, default=default, metavar="SECONDS")
         sub.add_argument("--output", type=Path)
+    discovery = commands.add_parser(
+        "discover", help="Run sequential candidate discovery", allow_abbrev=False
+    )
+    discovery.add_argument("--input", type=Path, required=True)
+    discovery.add_argument("--output-dir", type=Path, required=True)
+    discovery.add_argument("--resolver", metavar="IP")
+    discovery.add_argument("--allow-network", action="store_true")
+    discovery.add_argument("--batch-timeout", type=float, default=1800.0, metavar="SECONDS")
+    discovery.add_argument("--website-timeout", type=float, default=180.0, metavar="SECONDS")
     args, extra = parser.parse_known_args(argv)
     if extra:
+        if args.command == "discover":
+            discovery.error("Invalid discovery arguments.")
         if args.command == "domain":
             domain.error("Invalid domain arguments.")
         if args.command == "dns":
@@ -352,6 +366,32 @@ def main(
 
     if args.command in m06:
         return _run_m06(args)
+
+    if args.command == "discover":
+        try:
+            settings = RunSettings(
+                resolver=ResolverConfig(address=args.resolver)
+                if args.resolver is not None
+                else None,
+                allow_network=args.allow_network,
+                website_timeout=args.website_timeout,
+                batch_timeout=args.batch_timeout,
+            )
+        except ValueError:
+            print("Invalid discovery settings.", file=sys.stderr)
+            return 2
+        try:
+            batch = discover(args.input, args.output_dir, settings)
+        except CancelledError:
+            raise
+        except Exception:
+            print("Discovery failed before publishing a final run.", file=sys.stderr)
+            return 1
+        print(
+            f"{batch.state} run={batch.run_id} accepted={batch.accepted} "
+            f"rejected={batch.rejected} candidates={batch.candidate_numerator}"
+        )
+        return 3 if batch.state == "partial" else 0
 
     source: WebsiteSource = ManualImporter()
     try:
