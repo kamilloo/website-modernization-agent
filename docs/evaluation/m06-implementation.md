@@ -79,6 +79,16 @@ Review baseline 562c048ca9a1416043f575a09e6a08039656b32d. The changes below are 
 
 The guarded corpus rerun measured 4.503 seconds total and 113.06 ms slowest, including validation and T01 preflight. It reproduced 30 true positives, one false positive, one false negative, 96.77% micro precision and recall, and complete source evidence for 31 of 31 findings.
 
-M07 must coordinate registry quotas across the whole batch, including concurrency, per-registry pacing and stop/backoff signals. The current limiter is process-local. M08 requires independent evaluation under verified access conditions before any wider operational claims. Earlier outstanding findings and cross-platform verification remain tracked in the M05 acceptance register.
+### P3 findings
 
-CR-M06-009 through CR-M06-013 remain open. The correction request identifies batch-wide quota coordination and independent evaluation as mandatory follow-on work, but does not include the five findings' individual dispositions. No submitted review or review comments were visible on PR #5 when preparing this revision. The per-ID source text is pending so the follow-on work can be mapped accurately.
+These dispositions are non-blocking for M06 technical acceptance. CR-M06-008 remains an open operational blocker, and NASK access stays disabled before DNS.
+
+| Finding | Disposition |
+| --- | --- |
+| CR-M06-009 — Registry rate limiting | Deferred to M07. Preserve the process-local limiter. M07 orchestration must coordinate registry quotas across the whole batch, including concurrency and pacing, and honor rate-limit responses without circumvention. |
+| CR-M06-010 — Registry suffix coverage | Accepted V0.1 limitation. The `.pl` mapping is the only implemented mapping. Unsupported suffixes return skipped/unsupported and leave registration state unknown. Additional suffixes can be evaluated later. |
+| CR-M06-011 — Technology detection evaluation | Deferred to M08. Preserve the synthetic baseline, which closely reflects the authored rules. Its fixture-based precision and recall do not establish real-world accuracy. M08 requires an independent holdout and real-world evaluation. |
+| CR-M06-012 — Cross-platform file handling | Deferred. Descriptor-based file security uses POSIX-specific features and was verified on Linux x86-64. Wider distribution still requires cross-platform verification that preserves the existing file security controls. |
+| CR-M06-013 — Comparative detector evaluation | Accepted documented limitation. External engines were screened at the selection gates. The original catalogue and standard-library HTMLParser remain selected. Comparative performance is unmeasured, and future benchmarking is optional if measured detection shortcomings justify it. |
+
+The technical corrections in e9bdb3c passed 676 tests with 95% statement coverage. Locked sync, Ruff, strict mypy, CLI smoke and hash-checked guarded installed-wheel smoke passed. [GitHub Actions job](https://github.com/kamilloo/website-modernization-agent/actions/runs/49109423057/job/151065523084).
