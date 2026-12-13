@@ -31,7 +31,7 @@ Actual destination/redirect safety remains critical and mandatory at M04+. T01 v
 ## Outstanding review findings
 | ID | Status / gate | Work |
 |---|---|---|
-| CR-M03-005 | Open M07 | PSL subprocess benchmark. |
+| CR-M03-005 | Closed measured M07 scope | PSL subprocess benchmark. |
 | CR-M03-006 | Open M08 | Controlled PSL freshness/update procedure, pinned provenance and regression tests; no runtime downloads. |
 | CR-M04-007 | Documented limitation | Plain DNS lacks cryptographic authentication/encryption and DNSSEC validation. |
 | CR-M04-008 | Open M08 | Controlled special-purpose IP policy maintenance and regression verification before V0.1. |
@@ -46,7 +46,7 @@ CR-M04-009 closed on 2026-12-11 within verified M05 production transport-path sc
 ## Outstanding findings and limitations after M05
 | ID | Status / gate | Work |
 |---|---|---|
-| CR-M03-005 | Open M07 | Benchmark PSL subprocess overhead. |
+| CR-M03-005 | Closed measured M07 scope | Benchmark PSL subprocess overhead. |
 | CR-M03-006 | Open M08 | Controlled PSL freshness/update procedure; pinned provenance and offline regression tests. |
 | CR-M04-007 | Documented | Plain DNS lacks cryptographic authentication/encryption and DNSSEC validation. |
 | CR-M04-008 | Open M08 | Controlled special-purpose IP policy maintenance. |
@@ -62,10 +62,33 @@ M06 technical implementation accepted on 2026-12-13 within verified offline scop
 |---|---|
 | CR-M06-007 | Accepted with M07 integration constraint: retain enclosing RegistrationResult.resolver and hop references when aggregating evidence. |
 | CR-M06-008 | OPEN operational blocker; live NASK access disabled before DNS. |
-| CR-M06-009 | P3 OPEN M07. Registry rate limiting is process-local. Mandatory batch-wide coordination in M07: preserve process limiter; coordinate concurrency, pacing, quota and stop/backoff signals without circumvention. |
+| CR-M06-009 | Closed verified run-local M07 scope; cross-process/daily enforcement remains open if required. |
 | CR-M06-010 | P3 accepted limitation. Only .pl mapping implemented. Preserve explicit unsupported outcomes; evaluate additional suffixes later. Unsupported is not registration absence. |
 | CR-M06-011 | P3 OPEN M08. Synthetic corpus closely reflects authored signatures. Independent holdout and real-world evaluation under permitted access conditions in M08. |
 | CR-M06-012 | P3 OPEN before wider distribution. Descriptor-based file security uses POSIX-specific features. Preserve cross-platform verification; Linux verified, no weakening controls. |
 | CR-M06-013 | P3 accepted documented limitation. External detection engines screened but not benchmarked. Document selection limitation; comparative evaluation if justified. No empirical superiority claim. |
 
 M07 must continue independent tools when T05 is blocked/skipped, preserve unknowns and never treat unavailable registry evidence as negative website condition. No quota circumvention. Preserve CR-M03-005 (M07 PSL benchmark), CR-M03-006 (M08 controlled PSL updates), CR-M04-007 (plain DNS limitation), CR-M04-008 (M08 IP policy maintenance), CR-M04-009 (closed within verified M05 scope only), CR-M05-005 (technology header redaction), CR-M05-009 (identity-only capture), CR-M05-010 (chain/revocation limitation), CR-M05-011 (M08 controlled live evaluation). [Earlier dispositions](../evaluation/m05-acceptance.md).
+M07 accepted and merged on 2026-12-13 within verified offline/synthetic technical scope. CR-M03-005 closed within measured six-host duplicate-heavy synthetic benchmark scope; retain the PSL worker and integrity checks. CR-M06-009 closed within verified single-run registry coordination scope; no cross-process/daily enforcement guarantee. CR-M06-008 remains OPEN: NASK access=unverified, production quota mapping empty, blocked before DNS. No live authorization or V0.1 release.
+## Final finding dispositions
+| Finding | Disposition |
+|---|---|
+| CR-M07-001 | Closed: independent same-host trust observations across T03/T04; no common certificate assumption. |
+| CR-M07-002 | Closed: supported HTTP-only opportunity and independent downgrade review retained. |
+| CR-M07-003 | Closed: validated redirect path, actual final-origin attribution; external chains isolated. |
+| CR-M07-004 | Closed: pinned manifest/policy, T05 result, monotonic reservation history, balances, response/cooldown and totals reconciled in replay. |
+| CR-M07-005 | Closed within current contracts: compact per-tool evidence counts, original hashed artifacts, bounded qualification fallback; structural fixtures 5533/394862/85690 bytes audit/qualification/candidate under 524288 each. Maintain boundary tests as contracts evolve. |
+| CR-M07-006 | Closed: incomplete executed slots and retained versus unavailable observations distinguished. |
+| CR-M07-007 | Accepted with M08 residual robustness refinement: candidate construction remains outside explicit pure-processing recovery boundary. Fault-inject and implement bounded recovery where representable without network replay; actual persistence failure remains fatal. |
+| CR-M07-008 | Accepted benchmark limitation: six unique hosts in duplicate-heavy 10/100 seed corpus; broader unique-host performance evaluation M08. |
+| CR-M07-009 | Deferred M08 independent holdout; developer-authored synthetic corpus not real-world accuracy. |
+| CR-M07-010 | Resolved: historical 745/748 and corrected 772 test/wheel records separated. |
+| CR-M07-011 | Accepted limitation: local hashes validate internal integrity, not authenticity against complete run replacement; no signing infrastructure. |
+| CR-M07-012 | Accepted restricted scope: run-local quota and Linux private storage; cross-process/daily enforcement if required by verified terms and cross-platform verification remain open. |
+| CR-M03-005 | CLOSED measured synthetic scope: retain worker and integrity checks; medians 4.084s/11.276s for 10/100 seeds, 40/130 T01 calls, 38/110 PSL launches, six unique hosts, simulated pacing. |
+| CR-M06-009 | CLOSED verified run-local scope: four-transaction reservation, shared group state, no refund uncertain sends, cooldown/stop, existing limiter and replay history. No cross-run/process/daily guarantee. |
+| CR-M06-008 | OPEN operational blocker: live NASK access disabled before DNS. Separate verified automated-use, retention/reuse, quotas and human acceptance required. |
+
+Preserve CR-M03-006 (M08 controlled PSL updates), CR-M04-007 (plain DNS), CR-M04-008 (M08 IP policy maintenance), CR-M04-009 (scoped M05 closure), CR-M05-005 (header redaction), CR-M05-009 (identity-only), CR-M05-010 (chain/revocation limitation), CR-M05-011 (controlled permitted live evaluation M08), CR-M06-007 (enclosing resolver/hop provenance retained), CR-M06-010 (.pl only), CR-M06-011 (M08 independent holdout), CR-M06-012 (cross-platform open), CR-M06-013 (comparative detector limitation). Continue independent tools on blocked/skipped T05, preserve unknowns, no quota circumvention. M08 compatibility policy for discovery schema/rules 1.1; historical draft 1.0 artifacts tied to original revision. No live customer/registry requests in CI.
+
+[Final acceptance](evaluation/m07-acceptance.md).

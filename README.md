@@ -3,7 +3,7 @@ Website Modernization Intelligence Platform
 
 Evidence-based decision support for Polish SME website modernization. The system investigates; the consultant recommends; the owner decides.
 
-**Status** — M01–M06 technically complete. M06 accepted and merged on 2026-12-13 within verified offline scope; live NASK access blocked (CR-M06-008). M07 sequential UC-001 next. Live evaluation and V0.1 release pending. [M02 acceptance](docs/evaluation/m02-acceptance.md) · [M03 acceptance](docs/evaluation/m03-acceptance.md) · [M04 acceptance](docs/evaluation/m04-acceptance.md) · [M05 acceptance](docs/evaluation/m05-acceptance.md) · [M06 acceptance](docs/evaluation/m06-acceptance.md).
+**Status** — M01–M07 technically complete; M07 accepted and merged 2026-12-13 within verified offline/synthetic scope. M08 validation and release readiness next; live NASK access blocked (CR-M06-008). [M02](docs/evaluation/m02-acceptance.md) · [M03](docs/evaluation/m03-acceptance.md) · [M04](docs/evaluation/m04-acceptance.md) · [M05](docs/evaluation/m05-acceptance.md) · [M06](docs/evaluation/m06-acceptance.md) · [M07 acceptance](docs/evaluation/m07-acceptance.md).
 
 ## Documentation
 - [Project baseline](docs/baseline/project-baseline-v0.1.md)
@@ -95,7 +95,7 @@ Without `--output`, stdout contains the full ToolResult JSON, including the orig
 The CLI uses policy and configuration version `1.0` with a ten-second validation budget. Validation runs without DNS, HTTP, TLS, registration or AI calls. A syntactically valid hostname can resolve to a nonpublic or changing address. Any future network tool must independently check the actual destination and each redirect.
 
 [T01 milestone](docs/planning/milestones/M03-domain-validator.md) · [T01 detailed specification](docs/specifications/tools/T01-domain-validator.md) · [Implementation and test traceability](docs/evaluation/m03-implementation.md).
-Deferred CR-M03-005 (M07) and CR-M03-006 (M08) are tracked in the milestone register.
+CR-M03-005 closed within measured M07 scope; CR-M03-006 remains open M08.
 
 ## DNS inventory — M04
 
@@ -151,7 +151,7 @@ Technology analyzes a previously saved private `wma http` result offline. Findin
 
 [M06 evaluation and limitations](docs/evaluation/m06-implementation.md) · [Synthetic ToolResult examples](docs/evaluation/m06-tool-examples.jsonl).
 
-## Sequential candidate discovery — M07 draft
+## Sequential candidate discovery — M07 accepted
 
 ```bash
 uv run wma discover --input input/website_groups.example.json --output-dir output/discovery
@@ -162,3 +162,4 @@ Discovery runs offline by default. It imports grouped or flat JSON or CSV, valid
 Use a new or empty operator-owned output directory. Reports are private and may reference sensitive source URLs and HTTP captures stored within the run. The defaults are 180 seconds per website and 1800 seconds per batch. Only a `CANDIDATE` decision produces a candidate report. The batch also retains review, negative and insufficient-data outcomes.
 
 [CLI and exit codes](docs/specifications/cli-specification.md) · [UC-001 workflow](docs/specifications/workflows/UC-001-sequential-candidate-discovery.md) · [Evaluation and review status](docs/evaluation/m07-implementation.md).
+M07 accepted and merged on 2026-12-13 within verified offline/synthetic technical scope. CR-M03-005 closed within measured six-host duplicate-heavy synthetic benchmark scope; retain the PSL worker and integrity checks. CR-M06-009 closed within verified single-run registry coordination scope; no cross-process/daily enforcement guarantee. CR-M06-008 remains OPEN: NASK access=unverified, production quota mapping empty, blocked before DNS. No live authorization or V0.1 release.

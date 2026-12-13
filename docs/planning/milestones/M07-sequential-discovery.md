@@ -1,5 +1,5 @@
 # M07 — UC-001 sequential candidate discovery
-Prepared 2026-12-13; implementation pending. Baseline M01–M06 technically accepted, M06 operational blocker open. FR-002/004/005/012–016, all NFR applicable. Preserve ADR-022 sequential direction, ADR-023 separation, ADR-024 all outcomes, ADR-025 synthetic public repo and all prior accepted decisions. No M08 release or live customer tests.
+TECHNICAL COMPLETE — accepted and merged 2026-12-13 within verified offline/synthetic scope. M08 next; operational registry blocker open. FR-002/004/005/012–016, all NFR applicable. Preserve ADR-022 sequential direction, ADR-023 separation, ADR-024 all outcomes, ADR-025 synthetic public repo and all prior accepted decisions. No M08 release or live customer tests.
 Deliverables M07.1 typed workflow and run config; M07.2 S01/T01 membership/dedup and sequential orchestration; M07.3 registry quota coordination; M07.4 pure deterministic qualification; M07.5 private audit/candidate/group/batch persistence and replay; M07.6 PSL benchmark, synthetic evaluation, regression/CI; M07.7 documentation, independent review and human acceptance.
 Read [workflow](../../specifications/workflows/UC-001-sequential-candidate-discovery.md), [rules](../../specifications/qualification-rules.md), [reports](../../specifications/audit-batch-reports.md), [batch policy](../../specifications/batch-execution-policy.md), [Codex task](../../tasks/M07-codex-task.md).
 ## Test catalogue
@@ -40,13 +40,16 @@ Read [workflow](../../specifications/workflows/UC-001-sequential-candidate-disco
 | M07-T33 | >=30 labelled synthetic end-to-end decisions, all five outcomes, confusion matrix/unknowns and evidence completeness |
 | M07-T34 | Production tool paths under offline guard; 676 accepted regressions, locked CI and installed-wheel discover smoke |
 ## Acceptance
-- [ ] S01 membership and canonical hostname dedup reconcile; every attempted target retained.
-- [ ] Fixed sequence, independent failures, offline default, bounded budgets and no network bypass.
-- [ ] Registry coordinator verified across batch; CR-M06-008 remains open, CR-M06-009 closure only scoped after acceptance.
-- [ ] Versioned R01–R08 evaluator, five outcomes, explicit unknowns, evidence and precedence validated.
-- [ ] Private typed audit/candidate/group/batch reports, integrity/replay and reconciled counts.
-- [ ] CR-M03-005 actual benchmark and optimization decision; no integrity weakening.
-- [ ] >=30 labelled synthetic end-to-end fixtures with expected vs actual decisions, confusion matrix, per-status counts, evidence completeness and runtime; no real-world claims.
-- [ ] All 34 scenarios and 676 accepted regression scenarios, Ruff, strict mypy, guarded wheel and CI.
-- [ ] Independent review and human acceptance; no release.
+- [x] S01 membership and canonical hostname dedup reconcile; every attempted target retained.
+- [x] Fixed sequence, independent failures, offline default, bounded budgets and no network bypass.
+- [x] Registry coordinator verified across batch; CR-M06-008 remains open, CR-M06-009 closure only scoped after acceptance.
+- [x] Versioned R01–R08 evaluator, five outcomes, explicit unknowns, evidence and precedence validated.
+- [x] Private typed audit/candidate/group/batch reports, integrity/replay and reconciled counts.
+- [x] CR-M03-005 actual benchmark and optimization decision; no integrity weakening.
+- [x] >=30 labelled synthetic end-to-end fixtures with expected vs actual decisions, confusion matrix, per-status counts, evidence completeness and runtime; no real-world claims.
+- [x] All 34 scenarios and 676 accepted regression scenarios, Ruff, strict mypy, guarded wheel and CI.
+- [x] Independent review and human acceptance; no release.
 Preserve CR-M03-006 M08, CR-M04-007 plain DNS, CR-M04-008 M08, scoped CR-M04-009, CR-M05-005 redaction/009 identity-only/010 trust limitation/011 M08, CR-M06-007 provenance, 008 operational blocker, 009 quota gate, 010 .pl-only, 011 M08 holdout, 012 cross-platform, 013 comparative limitation. Proposed effort 8–16h unmeasured, overlaps V0.1 estimate.
+## Final acceptance
+[Acceptance](../../evaluation/m07-acceptance.md); 772 tests, 5306/5621 statements (94%) exact-head CI. M07 accepted and merged on 2026-12-13 within verified offline/synthetic technical scope. CR-M03-005 closed within measured six-host duplicate-heavy synthetic benchmark scope; retain the PSL worker and integrity checks. CR-M06-009 closed within verified single-run registry coordination scope; no cross-process/daily enforcement guarantee. CR-M06-008 remains OPEN: NASK access=unverified, production quota mapping empty, blocked before DNS. No live authorization or V0.1 release.
+All twelve dispositions in acceptance record, including candidate-construction refinement M08 and schema/rules 1.1 compatibility policy. No release.

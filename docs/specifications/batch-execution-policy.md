@@ -1,4 +1,4 @@
-# M07 batch execution and quota policy (proposed)
+# M07 batch execution and quota policy (accepted scoped implementation)
 Mandatory NFR-002–011 and CR-M06-009/007/008, CR-M03-005. Preserve M04/M05 actual destination security and M06 registry transport gate. No live NASK access, no manifest edit, no override or fallback. M07 does not grant authorization to audit customer sites; controlled live evaluation M08.
 
 ## Budgets and resource limits
@@ -11,3 +11,6 @@ Reservation accounts for each permitted network transaction/redirect conservativ
 
 ## CR-M03-005 PSL benchmark
 Measure actual accepted offline T01 subprocess overhead and full sequential pipeline preflight repetitions on fixed synthetic corpus of 10 and 100 seed occurrences (include duplicates, apex/www, IDN, invalid), at least three repetitions each, warm and first-use separate. Record environment Python/OS/CPU, tool versions, PSL snapshot/hash, wall monotonic durations median/range, T01 invocation count (including tool preflights), unique hostname count, per-target and total timing, subprocess vs orchestration share where measurable, peak memory if available, no invented data. Use offline mocked I/O at accepted boundaries, not bypass T01 or network security. Compare baseline repeated preflight vs exact-raw reuse or isolated worker only if measured justified and separately tested; simplest retain current path and document go/no-go. Never reuse live DNS proof, runtime PSL downloads or bypass integrity check. M07 gate requires measured benchmark and decision, not optimization or speed target. CR-M03-006 controlled update M08 remains.
+## Final acceptance
+M07 accepted and merged on 2026-12-13 within verified offline/synthetic technical scope. CR-M03-005 closed within measured six-host duplicate-heavy synthetic benchmark scope; retain the PSL worker and integrity checks. CR-M06-009 closed within verified single-run registry coordination scope; no cross-process/daily enforcement guarantee. CR-M06-008 remains OPEN: NASK access=unverified, production quota mapping empty, blocked before DNS. No live authorization or V0.1 release.
+[Acceptance](../evaluation/m07-acceptance.md). Reserve four transactions per approved dispatch, no refunds on uncertain sends; replay reconstructs reservation history. CR-M06-007 enclosing resolver/hop retained. Benchmark measured, no optimization; broader unique-host evaluation M08. Residual candidate construction pure-processing fault boundary M08.

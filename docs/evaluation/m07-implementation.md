@@ -1,6 +1,6 @@
 # M07 implementation and verification
 
-Draft for independent technical review and human acceptance. The implementation is based on specification commit `a45f38d2de5eb4990806d5f0785806c59a0aa410` and the accepted M06 baseline `ad83f36a22fd61d8f30600806f3fb9b89ba86147`. The branch is `feature/m07-sequential-discovery`. Verification used Linux and CPython 3.12.16 with the committed `uv.lock`. The baseline collected and passed all 676 accepted regression tests. Attribution for the original M06 technology catalogue is in its bundled license. [M06 acceptance](m06-acceptance.md).
+Technically accepted and merged 2026-12-13 within verified offline/synthetic scope; [final acceptance](m07-acceptance.md). The implementation is based on specification commit `a45f38d2de5eb4990806d5f0785806c59a0aa410` and the accepted M06 baseline `ad83f36a22fd61d8f30600806f3fb9b89ba86147`. The branch is `feature/m07-sequential-discovery`. Verification used Linux and CPython 3.12.16 with the committed `uv.lock`. The baseline collected and passed all 676 accepted regression tests. Attribution for the original M06 technology catalogue is in its bundled license. [M06 acceptance](m06-acceptance.md).
 
 ## Controls and implementation
 
@@ -40,13 +40,13 @@ The M07 integration tests enter through the workflow, CLI, replay API or accepte
 
 | Finding | Disposition at draft |
 |---|---|
-| CR-M03-005 | Offline benchmark recorded below. Review and closure remain pending. |
+| CR-M03-005 | Closed within measured synthetic scope; benchmark recorded below. |
 | CR-M03-006 | Controlled PSL update process remains M08 work. |
 | CR-M04-007/008/009 | Plain DNS limitation retained, IP policy maintenance remains M08 work, and the previous scoped HTTP/TLS security closure is preserved. |
 | CR-M05-005/009/010/011 | Header redaction, identity-encoded-only HTTP capture, certificate chain/revocation limitations and M08 controlled live evaluation remain as recorded. |
 | CR-M06-007 | Original T05 envelope preserves the enclosing resolver and typed hop provenance. Qualification cites evidence in that envelope. |
 | CR-M06-008 | Open operational blocker. Live NASK requests remain blocked before DNS. |
-| CR-M06-009 | Batch coordination exercised with approved synthetic fixtures. Review and closure remain pending. Cross-process and persistent daily enforcement would require verified registry terms and a separate design. |
+| CR-M06-009 | Closed within verified run-local scope; approved synthetic fixtures only. Cross-process and persistent daily enforcement would require verified registry terms and a separate design. |
 | CR-M06-010/011/012/013 | Registry mapping remains .pl-only. Independent holdout and controlled live evaluation remain M08 work. Private storage was verified on Linux. Comparative technology-detector evaluation remains outstanding. |
 
 The supported operator environment for the private store is POSIX/Linux. Report publication uses atomic files and a final manifest, so an interrupted run may contain private orphan artifacts. Replay requires the original current-version rule/configuration hashes. It verifies integrity relationships within an operator-owned directory. The report hashes are local integrity checks and do not authenticate files against a writer who can replace the entire run. The synthetic evaluation is authored against known rule cases and supports functional verification only.
@@ -184,3 +184,6 @@ The same 36 synthetic cases produced the same classifications as the reviewed re
 - The 36-case evaluation also reproduced its classifications and evidence counts from the guarded installed wheel.
 - Guarded CLI and isolated hash-checked installed-wheel smoke tests passed. The preparatory correction wheel SHA-256 was `16be2df933c121a325c49c4647191ba51eeb97457e41f5eaa4f34b17cc0867a1`. After adding the final quota timing checks, the corrected source wheel SHA-256 was `51651be877a4f6b1d98ad5ca191db166b57c7b1e0a982ba3852bf91c1becb982`. Both wheels passed guarded smoke tests.
 - The draft PR records the exact-head CI result. [Draft PR #6](https://github.com/kamilloo/website-modernization-agent/pull/6).
+## Final acceptance
+M07 accepted and merged on 2026-12-13 within verified offline/synthetic technical scope. CR-M03-005 closed within measured six-host duplicate-heavy synthetic benchmark scope; retain the PSL worker and integrity checks. CR-M06-009 closed within verified single-run registry coordination scope; no cross-process/daily enforcement guarantee. CR-M06-008 remains OPEN: NASK access=unverified, production quota mapping empty, blocked before DNS. No live authorization or V0.1 release.
+Exact accepted HEAD e805f8e267cd2a83338dd397dc74bea4952e452c; merge ae2c4aaf6f7d03f82aa5887b0ecd447f6131d501. [Final CI](https://github.com/kamilloo/website-modernization-agent/actions/runs/49150001322/job/151194481744): 772 tests, 447.24s, 5306/5621 statements. CR-M07-007 accepted with residual candidate-construction fault-injection/bounded recovery M08. See [final acceptance](m07-acceptance.md) for all twelve dispositions.

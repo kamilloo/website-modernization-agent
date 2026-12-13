@@ -56,3 +56,7 @@
 
 ## M07 preparation — 2026-12-13
 - Prepared sequential UC-001 workflow, R01–R08 qualification, private audit/batch contracts, mandatory quota and budget policy, PSL benchmark, 34 scenarios and Codex task. No application changes, live access or acceptance.
+## M07 technical implementation accepted — 2026-12-13
+- PR #6 merged at ae2c4aa; accepted revision e805f8e. 772 tests, 94% statement coverage exact-head CI.
+- Sequential UC-001, private reporting, integrity replay, qualification rules/report schema 1.1 accepted within offline/synthetic scope. CR-M07-001–006 closed, 007 accepted with residual candidate-construction refinement M08, 008–012 dispositions retained.
+- CR-M03-005 closed measured benchmark scope; CR-M06-009 closed run-local quota scope. CR-M06-008 remains open, live NASK access disabled. All earlier deferrals preserved. M08 next; no release.
