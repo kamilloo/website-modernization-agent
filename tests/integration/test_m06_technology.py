@@ -208,7 +208,7 @@ def test_t19_non_html_and_partial_source_without_body(tmp_path):
 
 def test_t21_catalogue_integrity_and_offline_first_use(template, monkeypatch):
     this = detector.load_catalogue()
-    assert this.version == "1.0" and this.license == "MIT"
+    assert this.version == "1.1" and this.license == "MIT"
     assert len({rule[0] for rule in this.rules}) == len(this.rules)
     monkeypatch.setattr(detector, "SIGNATURE_SHA256", "0" * 64)
     result = analyze(template)
@@ -267,7 +267,7 @@ def test_t22_t23_t24_t29_t32_labelled_corpus(template):
 def test_t25_repetition_independent_signals_and_version_conflict(template):
     core = b"<script src='/wp-includes/core.js'></script>"
     theme = b"<link rel='stylesheet' href='/wp-content/theme.css'>"
-    for body, confidence in ((core * 10, "medium"), (core + theme, "high")):
+    for body, confidence in ((core * 10, "medium"), (core + theme, "medium")):
         result = analyze(capture(template, body))
         assert result.data.findings[0].confidence == confidence
     versions = b"".join(
@@ -336,15 +336,14 @@ def test_t28_deadline_and_safe_evidence(template):
 
 
 def test_t29_reproducibility_and_roundtrip(template):
-    from website_modernization.models.technology import TechnologyResult
-    from website_modernization.models.tool import ToolResult
+    from website_modernization.models.technology import TechnologyToolResult
 
     payload = capture(template, b"<meta name=generator content='Hugo 0.134'>")
     first, second = analyze(payload), analyze(payload)
     assert first.data.findings[0].model_dump(exclude={"evidence_id", "observation_ids"}) == (
         second.data.findings[0].model_dump(exclude={"evidence_id", "observation_ids"})
     )
-    assert ToolResult[TechnologyResult].model_validate_json(first.model_dump_json()) == first
+    assert TechnologyToolResult.model_validate_json(first.model_dump_json()) == first
 
 
 def test_t30_unexpected_parser_failure_preserves_captured_markers(template, monkeypatch):
@@ -365,3 +364,165 @@ def test_t30_unexpected_parser_failure_preserves_captured_markers(template, monk
     monkeypatch.setattr(detector.MarkerParser, "feed", cancel)
     with pytest.raises(CancelledError):
         analyze(template)
+
+
+def test_cr003_iframe_opening_detection_and_inert_fallback(template):
+    page = (
+        b'<iframe src="https://assets.calendly.com/embed" srcdoc="&lt;form&gt;">'
+        b'<form></form><meta name=generator content=WordPress><iframe src="https://js.stripe.com/v3/">'
+        b"</iframe><main>Outside fallback</main>"
+    )
+    result = analyze(capture(template, page))
+    assert ids(result) == {"booking"}
+    assert result.data.feature_signals[0].confidence == "medium"
+
+
+@pytest.mark.parametrize(
+    "markup,confidence",
+    [
+        (
+            b'<script src="/wp-content/x.js"></script><script src="/wp-includes/y.js"></script>',
+            "medium",
+        ),
+        (
+            b'<script id=__NEXT_DATA__ type=application/json src="/_next/static/x.js"></script>',
+            "medium",
+        ),
+        (
+            b"<script id=__NEXT_DATA__ type=application/json></script>"
+            b'<script src="/_next/static/x.js"></script>',
+            "high",
+        ),
+    ],
+)
+def test_cr004_independent_family_and_locator(template, markup, confidence):
+    result = analyze(capture(template, markup))
+    assert result.data.findings[0].confidence == confidence
+    assert all(
+        "signal_family" in item.details and "tag_ordinal" in item.details
+        for item in result.evidence
+        if item.attribute == "technology.marker"
+    )
+
+
+@pytest.mark.parametrize("stage", ["finding", "evidence", "summary"])
+def test_cr005_technology_construction_keeps_other_findings(template, monkeypatch, stage):
+    from website_modernization.models.evidence import Evidence
+
+    markup = b"<meta name=generator content=Hugo><meta name=generator content=WordPress>"
+    construct = detector._web.construct
+
+    def fail(model, **fields):
+        if (
+            stage == "finding"
+            and model is detector.TechnologyFinding
+            and fields["technology_id"] == "wordpress"
+            or stage == "evidence"
+            and model is Evidence
+            and fields["value"] == "wordpress"
+            or stage == "summary"
+            and model is detector.TechnologyResult
+        ):
+            raise RuntimeError("synthetic-secret")
+        return construct(model, **fields)
+
+    monkeypatch.setattr(detector._web, "construct", fail)
+    result = analyze(capture(template, markup))
+    assert result.status == "partial"
+    assert ids(result) == ({"hugo", "wordpress"} if stage == "summary" else {"hugo"})
+    assert "synthetic-secret" not in result.model_dump_json()
+
+
+def test_cr005_artifact_assessment_failure_preserves_other_capture(tmp_path, monkeypatch):
+    ca, server, _ = web.certificate_fixture(tmp_path)
+    payload = source(
+        [
+            web.Wire(wire(b"<meta name=generator content=Hugo>")),
+            web.Wire(wire(b"<meta name=generator content=WordPress>"), context=server),
+        ],
+        ca,
+    )
+    construct = detector._web.construct
+
+    def fail(model, **fields):
+        if model is detector.ArtifactAssessment and fields["origin"].startswith("https:"):
+            raise RuntimeError("synthetic-secret")
+        return construct(model, **fields)
+
+    monkeypatch.setattr(detector._web, "construct", fail)
+    result = analyze(payload)
+    assert result.status == "partial" and ids(result) == {"hugo"}
+    assert result.data.limitations == ("construction_failed",)
+
+
+def test_cr006_technology_exact_envelope_limit(template, monkeypatch):
+    from website_modernization.models.technology import TechnologyToolResult
+
+    monkeypatch.setattr(detector, "MAX_TECHNOLOGY_OUTPUT", 3_000)
+    result = analyze(
+        capture(
+            template, b"<meta name=generator content=Hugo><meta name=generator content=WordPress>"
+        )
+    )
+    assert result.status == "partial" and result.serialized_size() <= 3_000
+    assert ids(result) == {"hugo"} and "output_limit" in result.data.limitations
+    assert TechnologyToolResult.model_validate_json(result.model_dump_json()) == result
+
+
+@pytest.mark.parametrize(
+    "corruption", ["signature_hash", "rule_id", "artifact", "inference", "confidence"]
+)
+def test_cr007_technology_envelope_provenance(template, corruption):
+    from pydantic import ValidationError
+
+    from website_modernization.models.technology import TechnologyToolResult
+
+    result = analyze(capture(template, b"<meta name=generator content=Hugo>"))
+    payload = result.model_dump(mode="json")
+    if corruption == "signature_hash":
+        payload["data"]["signature_sha256"] = "0" * 64
+    elif corruption == "rule_id":
+        payload["evidence"][0]["details"]["signature_id"] = "unknown-rule"
+    elif corruption == "artifact":
+        payload["evidence"][0]["details"]["artifact_sha256"] = "0" * 64
+    elif corruption == "inference":
+        payload["evidence"][-1]["supporting_evidence_ids"] = []
+    else:
+        payload["data"]["findings"][0]["confidence"] = "low"
+        payload["evidence"][-1]["details"]["confidence"] = "low"
+    with pytest.raises(ValidationError):
+        TechnologyToolResult.model_validate(payload)
+
+
+@pytest.mark.parametrize("corruption", ["missing_digest", "wrong_peer", "cross_hop"])
+def test_cr007_source_evidence_checks(template, corruption):
+    document = capture(template, b"<meta name=generator content=Hugo>")
+    evidence = document["evidence"]
+    digest = next(item for item in evidence if item["attribute"] == "http.artifact.sha256")
+    if corruption == "missing_digest":
+        evidence.remove(digest)
+    elif corruption == "wrong_peer":
+        digest["details"]["peer_ip"] = "8.8.4.4"
+    else:
+        inferred = next(item for item in evidence if item["attribute"] == "http.body_outcome")
+        inferred["supporting_evidence_ids"] = [
+            item["evidence_id"]
+            for item in evidence
+            if item["attribute"] == "http.status_code"
+            and item["details"]["hop_id"] != inferred["details"]["hop_id"]
+        ]
+    assert analyze(document).errors[0].code == "invalid_artifact_input"
+
+
+def test_cr005_final_envelope_recovery_preserves_findings(template, monkeypatch):
+    construct = detector._web.construct
+
+    def fail(model, **fields):
+        if model is detector.TechnologyToolResult:
+            raise RuntimeError("synthetic-secret")
+        return construct(model, **fields)
+
+    monkeypatch.setattr(detector._web, "construct", fail)
+    result = analyze(capture(template, b"<meta name=generator content=Hugo>"))
+    assert result.status == "partial" and ids(result) == {"hugo"}
+    assert result.errors[0].code == "envelope_construction_failed"

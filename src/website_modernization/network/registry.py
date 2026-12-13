@@ -14,6 +14,7 @@ from pydantic import Field
 
 from ..models._json import strict_json
 from ..models.http import REDIRECT_CODES
+from ..models.registration import REGISTRY_MANIFEST_SHA256
 from ..models.web import WebModel
 from .budget import Budget
 from .destination import Destination
@@ -21,7 +22,7 @@ from .http import InvalidResponse, ResponseReader, media_type
 from .policy import checked_hostname
 from .transport import ConnectionTrace, SecureTransport, tls_context, trust_bundle
 
-MANIFEST_SHA256 = "04ebcf44333bb602b5d5630dfaa94aefeec54898e2a4e94942da410eeecabea4"
+MANIFEST_SHA256 = REGISTRY_MANIFEST_SHA256
 JSON_TYPES = frozenset({"application/rdap+json", "application/json"})
 
 

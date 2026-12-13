@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from re import fullmatch
 from time import monotonic
 from typing import Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import idna
 from pydantic import JsonValue
@@ -13,14 +13,20 @@ from ..models.evidence import Evidence, EvidenceType, VerificationStatus
 from ..models.http import REDIRECT_CODES
 from ..models.registration import (
     ACTIONS,
+    MAX_REGISTRATION_OUTPUT,
     Action,
     LookupOutcome,
     RegistrationEvent,
     RegistrationRequest,
     RegistrationResult,
+    RegistrationToolResult,
     RegistryHop,
+    expiry_facts,
+    hop_details,
+    reported_facts,
+    transport_facts,
 )
-from ..models.tool import ToolResult, ToolStatus
+from ..models.tool import ToolStatus
 from ..models.web import ProbeStatus
 from ..network import registry
 from ..network.budget import Budget
@@ -104,7 +110,7 @@ def _extract(payload: dict[str, object], hop: RegistryHop) -> dict[str, object]:
     fields: dict[str, object] = {"registrar": _registrar(payload, omissions)}
     state = payload.get("nask0_state")
     if state in ("registered", "reserved", "expired", "blocked", "delete blocked", "book blocked"):
-        fields["registry_state"] = state
+        fields["registration_state"] = state
     elif "nask0_state" in payload:
         omissions.append("status")
     limits: tuple[tuple[Omission, int], ...] = (
@@ -152,11 +158,22 @@ def _extract(payload: dict[str, object], hop: RegistryHop) -> dict[str, object]:
                 if omission not in omissions:
                     omissions.append(omission)
         fields["statuses" if key == "status" else key] = tuple(values)
+    if "events" in payload:
+        fields.setdefault("events", ())
+        fields["event_coverage"] = (
+            "partial"
+            if "events" in omissions
+            else "empty"
+            if payload["events"] == []
+            else "complete"
+        )
     events = fields.get("events", ())
     assert isinstance(events, tuple)
     conflicts: list[Action] = []
     for action, field in zip(
-        ACTIONS, ("registered_at", "last_changed_at", "expires_at"), strict=True
+        ACTIONS,
+        ("registered_at", "last_changed_at", "expires_at"),
+        strict=True,
     ):
         dates = {event.date for event in events if event.action == action}
         if len(dates) > 1:
@@ -188,10 +205,16 @@ class RegistrationChecker:
         self._now = now
         self._limiter = limiter
 
-    def execute(self, request: RegistrationRequest) -> ToolResult[RegistrationResult]:
+    def execute(self, request: RegistrationRequest) -> RegistrationToolResult:
         start = self._clock()
         budget = Budget(start + request.timeout, self._clock)
-        result = _web.envelope(ToolResult[RegistrationResult], "T05", self._now())
+        result = RegistrationToolResult(
+            execution_id=uuid4(),
+            target="[redacted]",
+            status=ToolStatus.FAILED,
+            started_at=self._now(),
+            duration_ms=0,
+        )
         try:
             plan = _web.plan(request, self._resolver, budget)
             result.target = plan.hostname
@@ -218,16 +241,48 @@ class RegistrationChecker:
                 else:
                     result.status, lookup = self._lookup(plan, manifest, budget)
                     fields.update(lookup)
-            result.data = _web.construct(RegistrationResult, **common, **fields)
+            try:
+                result.data = _web.construct(RegistrationResult, **common, **fields)
+            except CancelledError:
+                raise
+            except Exception:
+                # Preserve the transport prefix even if the extracted summary cannot be built.
+                fields = {
+                    key: fields[key]
+                    for key in (
+                        "registry_id",
+                        "source_origin",
+                        "hops",
+                        "http_status",
+                        "observed_at",
+                    )
+                    if key in fields
+                }
+                if not fields.get("hops"):
+                    raise
+                result.status = ToolStatus.PARTIAL
+                result.data = RegistrationResult.model_validate(
+                    common
+                    | fields
+                    | {
+                        "outcome": "transport_error",
+                        "error": _web.error("registration_construction_failed"),
+                    }
+                )
             if result.data.error:
                 result.errors.append(result.data.error)
-            result.evidence = self._evidence(result.data)
+            self._evidence(result.data, result)
         except CancelledError:
             raise
         except Exception as exc:
             _web.rejected(result, exc)
         result.duration_ms = _web.elapsed(budget, start)
-        return result
+        if result.serialized_size() > MAX_REGISTRATION_OUTPUT:
+            _web.construction_problem(result, "output_limit")
+            while result.evidence and result.serialized_size() > MAX_REGISTRATION_OUTPUT:
+                # Inferences are appended after their supporting observations.
+                result.evidence.pop()
+        return _web.seal_assessment(result, MAX_REGISTRATION_OUTPUT)
 
     def _lookup(
         self, plan: _web.Plan, manifest: registry.RegistryManifest, budget: Budget
@@ -279,18 +334,30 @@ class RegistrationChecker:
                 except Exception as exc:
                     following = None
                     failure = exc
-                hop = _web.construct(
-                    RegistryHop,
-                    hop_id=uuid4(),
-                    origin="https://" + url[8:].partition("/")[0],
-                    observed_at=observed,
-                    status_code=code,
-                    peer=trace.peer,
-                    tls_verified=trace.handshake_completed,
-                    trust_store_version=trace.trust_store_version,
-                    trust_store_sha256=trace.trust_store_sha256,
-                    redirect=redirect,
-                )
+                try:
+                    hop = _web.construct(
+                        RegistryHop,
+                        hop_id=uuid4(),
+                        origin="https://" + url[8:].partition("/")[0],
+                        observed_at=observed,
+                        status_code=code,
+                        peer=trace.peer,
+                        tls_verified=trace.handshake_completed,
+                        trust_store_version=trace.trust_store_version,
+                        trust_store_sha256=trace.trust_store_sha256,
+                        redirect=redirect,
+                    )
+                except CancelledError:
+                    raise
+                except Exception:
+                    last = hops[-1] if hops else None
+                    return (ToolStatus.PARTIAL if last else ToolStatus.FAILED), {
+                        "hops": hops,
+                        "http_status": last.status_code if last else None,
+                        "observed_at": last.observed_at if last else None,
+                        "outcome": "transport_error",
+                        "error": _web.error("registry_hop_construction_failed"),
+                    }
                 hops.append(hop)
                 if redirect == "followed" and following is not None:
                     visited.add(following)
@@ -356,7 +423,7 @@ class RegistrationChecker:
                         raise ValueError
                 except ValueError:
                     raise InvalidResponse from None
-            return ToolStatus.SUCCESS, {"outcome": "not_found", "registration_state": "not_found"}
+            return ToolStatus.SUCCESS, {"outcome": "not_found", "object_existence": "not_found"}
         if code != 200:
             return ToolStatus.FAILED, {
                 "outcome": "inconclusive",
@@ -373,92 +440,71 @@ class RegistrationChecker:
         status = (
             ToolStatus.PARTIAL if fields["conflicts"] or fields["omissions"] else ToolStatus.SUCCESS
         )
-        return status, fields | {"outcome": "found", "registration_state": "registered"}
+        return status, fields | {"outcome": "found", "object_existence": "present"}
 
     @staticmethod
-    def _evidence(data: RegistrationResult) -> list[Evidence]:
+    def _evidence(data: RegistrationResult, result: RegistrationToolResult) -> None:
         if not data.hops:
-            return []
-        observations: list[Evidence] = []
-        details: dict[str, JsonValue] = {}
-        for hop in data.hops:
-            details = {
-                "hop_id": str(hop.hop_id),
-                "manifest_version": data.manifest_version,
-                "manifest_sha256": data.manifest_sha256,
-                "t01_execution_id": str(data.t01_execution_id),
-                "policy_version": data.policy_version,
-                "config_version": data.config_version,
-                "resolution_id": str(hop.peer.resolution_id) if hop.peer else None,
-                "peer_ip": hop.peer.peer_ip if hop.peer else None,
-                "peer_port": hop.peer.peer_port if hop.peer else None,
-                "trust_store_version": hop.trust_store_version,
-                "trust_store_sha256": hop.trust_store_sha256,
-            }
-            for attribute, transport_value in (
-                ("tls_verified", hop.tls_verified),
-                ("http_status", hop.status_code),
-                ("redirect", hop.redirect),
-            ):
-                if transport_value is not None:
-                    observations.append(
-                        Evidence(
-                            evidence_id=uuid4(),
-                            subject=data.registrable_domain,
-                            attribute=attribute,
-                            value=transport_value,
-                            evidence_type=EvidenceType.OBSERVED,
-                            source=hop.origin,
-                            observed_at=hop.observed_at,
-                            verification_status=(
-                                VerificationStatus.VERIFIED
-                                if attribute == "tls_verified" and transport_value is True
-                                else VerificationStatus.UNVERIFIED
-                            ),
-                            details=details,
-                        )
-                    )
-        hop = data.hops[-1]
-        fields: dict[str, JsonValue] = {
-            "registration_state": None
-            if data.registration_state == "unknown"
-            else data.registration_state,
-            "registry_state": data.registry_state,
-            "registrar": data.registrar,
-            "statuses": list(data.statuses) if data.statuses is not None else None,
-            "nameservers": list(data.nameservers) if data.nameservers is not None else None,
-            "events": [event.model_dump(mode="json") for event in data.events]
-            if data.events
-            else None,
-        }
-        for attribute, value in fields.items():
-            observations.append(
-                Evidence(
+            return
+
+        def add(
+            hop: RegistryHop,
+            attribute: str,
+            value: JsonValue,
+            kind: EvidenceType,
+            support: list[UUID] | None = None,
+        ) -> Evidence | None:
+            verification = VerificationStatus.UNVERIFIED
+            if attribute == "events" and data.conflicts:
+                verification = VerificationStatus.CONFLICTING
+            if attribute == "tls_verified" and value is True:
+                verification = VerificationStatus.VERIFIED
+            try:
+                item = _web.construct(
+                    Evidence,
                     evidence_id=uuid4(),
                     subject=data.registrable_domain,
                     attribute=attribute,
                     value=value,
-                    evidence_type=EvidenceType.UNKNOWN if value is None else EvidenceType.REPORTED,
-                    source=hop.origin,
+                    evidence_type=kind,
+                    source="T05" if support else hop.origin,
                     observed_at=hop.observed_at,
-                    verification_status=VerificationStatus.CONFLICTING
-                    if attribute == "events" and data.conflicts
-                    else VerificationStatus.UNVERIFIED,
-                    details=details,
+                    verification_status=verification,
+                    details=hop_details(data, hop),
+                    supporting_evidence_ids=support or [],
                 )
+            except CancelledError:
+                raise
+            except Exception:
+                _web.construction_problem(result, "registry_evidence_construction_failed")
+                return None
+            result.evidence.append(item)
+            return item
+
+        last = data.hops[-1]
+        status = None
+        for hop in data.hops:
+            for attribute, value in transport_facts(hop).items():
+                if value is not None:
+                    item = add(hop, attribute, value, EvidenceType.OBSERVED)
+                    if hop == last and attribute == "http_status":
+                        status = item
+        expires = None
+        for attribute, value in reported_facts(data).items():
+            item = add(
+                hop=last,
+                attribute=attribute,
+                value=value,
+                kind=EvidenceType.UNKNOWN if value is None else EvidenceType.REPORTED,
             )
-        if data.seconds_until_expiry is not None:
-            observations.append(
-                Evidence(
-                    evidence_id=uuid4(),
-                    subject=data.registrable_domain,
-                    attribute="seconds_until_expiry",
-                    value=data.seconds_until_expiry,
-                    evidence_type=EvidenceType.INFERRED,
-                    source="T05",
-                    observed_at=hop.observed_at,
-                    verification_status=VerificationStatus.UNVERIFIED,
-                    supporting_evidence_ids=[observations[-1].evidence_id],
+            if attribute == "expires_at":
+                expires = item
+        if status is not None and expires is not None:
+            for attribute, value in expiry_facts(data).items():
+                add(
+                    last,
+                    attribute,
+                    value,
+                    EvidenceType.INFERRED,
+                    [expires.evidence_id, status.evidence_id],
                 )
-            )
-        return observations

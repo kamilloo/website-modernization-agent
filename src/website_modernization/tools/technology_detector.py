@@ -8,9 +8,7 @@ from collections.abc import Callable
 from concurrent.futures import CancelledError
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from hashlib import sha256
 from html.parser import HTMLParser
-from importlib.resources import files
 from pathlib import Path
 from re import fullmatch
 from time import monotonic
@@ -18,49 +16,38 @@ from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
-from pydantic import TypeAdapter
+from pydantic import JsonValue, TypeAdapter
 
 from ..models._json import strict_json
 from ..models.evidence import Evidence, EvidenceType, VerificationStatus
 from ..models.http import MAX_HTTP_OUTPUT, HttpArtifact
+from ..models.signatures import SIGNATURE_SHA256, Catalogue, Rule, Version, confidence_for
+from ..models.signatures import load_catalogue as load_pinned_catalogue
 from ..models.technology import (
+    MAX_TECHNOLOGY_OUTPUT,
     ArtifactAssessment,
-    Category,
-    Confidence,
     HTTPArtifactSource,
-    RuleID,
     TechnologyFinding,
     TechnologyRequest,
     TechnologyResult,
-    Version,
+    TechnologyToolResult,
 )
-from ..models.tool import ToolResult, ToolStatus
-from ..models.web import WebModel
+from ..models.tool import ToolStatus
 from ..network.budget import Budget
 from . import _web
 
-SIGNATURE_SHA256 = "56085f3129af52b493d57360ba8989941c44f98398ec8d56c1b5b763bef1e3f5"
-type RuleKind = Literal[
-    "generator",
-    "path",
-    "host",
-    "attribute",
-    "attribute-prefix",
-    "version-attribute",
-    "extension",
-    "tag",
-    "script-id",
-]
-type Rule = tuple[RuleID, RuleID, str, Category, RuleKind, str, Confidence]
 type Decoding = Literal["utf-8", "utf-8-bom", "windows-1252", "iso-8859-1", "iso-8859-2"]
 type Limitation = Literal[
-    "incomplete_source", "incomplete_artifact", "version_conflict", "output_limit"
+    "incomplete_source",
+    "incomplete_artifact",
+    "version_conflict",
+    "output_limit",
+    "construction_failed",
 ]
 type Reason = Literal[
     "truncated", "empty", "encoding", "resource_limit", "timeout", "analysis_failed"
 ]
 VERSION = TypeAdapter(Version)
-LEVELS: dict[Confidence, int] = {"low": 0, "medium": 1, "high": 2}
 CHARSETS: dict[str, Decoding] = {
     "utf-8": "utf-8",
     "utf8": "utf-8",
@@ -70,19 +57,8 @@ CHARSETS: dict[str, Decoding] = {
 }
 
 
-class Catalogue(WebModel):
-    version: Literal["1.0"]
-    license: Literal["MIT"]
-    provenance: Literal["original-project-rules"]
-    rules: tuple[Rule, ...]
-
-
 def load_catalogue() -> Catalogue:
-    with files(__package__).joinpath("technology_signatures.json").open("rb") as stream:
-        raw = stream.read(16 * 1024)
-    if sha256(raw).hexdigest() != SIGNATURE_SHA256:
-        raise ValueError("Signature catalogue integrity check failed.")
-    return Catalogue.model_validate(strict_json(raw, max_nodes=1024, max_string=128))
+    return load_pinned_catalogue(SIGNATURE_SHA256)
 
 
 def read_source(path: Path, output: Path | None, budget: Budget) -> HTTPArtifactSource:
@@ -122,10 +98,14 @@ def read_source(path: Path, output: Path | None, budget: Budget) -> HTTPArtifact
 
 
 def _validated_source(source: HTTPArtifactSource, budget: Budget) -> tuple[HttpArtifact, ...]:
-    ids = {e.evidence_id for e in source.evidence}
-    if len(ids) != len(source.evidence) or any(
-        item.evidence_id in item.supporting_evidence_ids
-        or not ids.issuperset(item.supporting_evidence_ids)
+    index = {item.evidence_id: item for item in source.evidence}
+    if len(index) != len(source.evidence) or any(
+        len(set(item.supporting_evidence_ids)) != len(item.supporting_evidence_ids)
+        or any(
+            identifier not in index or index[identifier].evidence_type != EvidenceType.OBSERVED
+            for identifier in item.supporting_evidence_ids
+        )
+        or (item.evidence_type != EvidenceType.INFERRED and item.supporting_evidence_ids)
         for item in source.evidence
     ):
         raise ValueError("Source evidence references are inconsistent.")
@@ -165,21 +145,117 @@ def _validated_source(source: HTTPArtifactSource, budget: Budget) -> tuple[HttpA
             item.charset is not None and not fullmatch(r"[a-z0-9._-]{1,40}", item.charset)
         ):
             raise ValueError("Invalid recorded HTTP media metadata.")
-    for evidence in source.evidence:
-        if evidence.attribute != "http.artifact.sha256" or evidence.value is None:
-            continue
-        hop_id = evidence.details.get("hop_id")
-        artifact = artifacts.get(hop_id) if isinstance(hop_id, str) else None
-        if (
-            artifact is None
-            or evidence.value != artifact.sha256
-            or evidence.subject != artifact.final_origin
-            or evidence.source != "T03"
-            or evidence.observed_at != artifact.observed_at
-            or evidence.details.get("probe_id") != str(artifact.probe_id)
-        ):
-            raise ValueError("HTTP artifact evidence does not reconcile.")
+    _validate_http_evidence(source, artifacts, index)
     return data.artifacts
+
+
+def _validate_http_evidence(
+    source: HTTPArtifactSource,
+    artifacts: dict[str, HttpArtifact],
+    index: dict[UUID, Evidence],
+) -> None:
+    data = source.data
+    assert data is not None
+    hops = {str(hop.hop_id): (probe, hop) for probe in data.probes for hop in probe.hops}
+    seen: set[tuple[str, str]] = set()
+    for item in source.evidence:
+        hop_id = item.details.get("hop_id")
+        if not isinstance(hop_id, str) or hop_id not in hops:
+            raise ValueError("Unknown T03 evidence hop.")
+        probe, hop = hops[hop_id]
+        artifact = artifacts.get(hop_id)
+        fields: dict[str, JsonValue] = {
+            "http.status_code": hop.status_code,
+            "http.content_type": hop.content_type,
+            "http.tls_verified": hop.tls_verified,
+            "http.duration_ms": hop.duration_ms,
+            "http.body_outcome": hop.body_outcome,
+            "http.redirect_target": hop.redirect_target,
+            "http.artifact.sha256": artifact.sha256 if artifact else None,
+        }
+        attribute = item.attribute
+        subject = hop.origin
+        inferred = attribute == "http.body_outcome"
+        summary = attribute in {"http.redirect_outcome", "http.downgrade"}
+        if summary:
+            if hop != probe.hops[-1]:
+                raise ValueError("T03 summary is not attached to its terminal hop.")
+            fields.update(
+                {"http.redirect_outcome": probe.redirect_outcome, "http.downgrade": probe.downgrade}
+            )
+            subject = probe.initial_origin
+            inferred = True
+        value = fields.get(attribute)
+        kind = (
+            EvidenceType.UNKNOWN
+            if value is None
+            else EvidenceType.INFERRED
+            if inferred
+            else EvidenceType.OBSERVED
+        )
+        verification = (
+            VerificationStatus.VERIFIED
+            if attribute == "http.tls_verified" and value is True
+            else VerificationStatus.UNVERIFIED
+        )
+        if (
+            attribute not in fields
+            or (hop_id, attribute) in seen
+            or type(value) is not type(item.value)
+            or value != item.value
+            or item.source != "T03"
+            or item.subject != subject
+            or item.observed_at != hop.observed_at
+            or item.evidence_type != kind
+            or item.verification_status != verification
+            or item.details.get("probe_id") != str(probe.probe_id)
+            or item.details.get("observation_id") != hop_id
+            or item.details.get("t01_execution_id") != str(data.t01_execution_id)
+            or item.details.get("policy_version") != data.policy_version
+            or item.details.get("config_version") != data.config_version
+            or item.details.get("resolver_address") != data.resolver.address
+            or item.details.get("resolver_port") != data.resolver.port
+            or item.details.get("resolver_source") != data.resolver.source
+            or item.details.get("resolution_id")
+            != (str(hop.peer.resolution_id) if hop.peer else None)
+            or item.details.get("query_ids")
+            != ([str(key) for key in hop.peer.query_ids] if hop.peer else None)
+            or item.details.get("peer_ip") != (hop.peer.peer_ip if hop.peer else None)
+            or item.details.get("peer_port") != (hop.peer.peer_port if hop.peer else None)
+            or item.details.get("tls_policy_version") != hop.tls_policy_version
+            or item.details.get("trust_store_version") != hop.trust_store_version
+            or item.details.get("trust_store_sha256") != hop.trust_store_sha256
+            or item.details.get("trust_store") != ("certifi" if hop.trust_store_version else None)
+        ):
+            raise ValueError("T03 evidence provenance or value does not reconcile.")
+        if kind == EvidenceType.INFERRED:
+            allowed = (
+                {"http.status_code", "http.redirect_target"}
+                if summary
+                else {"http.status_code", "http.content_type"}
+            )
+            expected = {
+                candidate.evidence_id
+                for candidate in index.values()
+                if candidate.evidence_type == EvidenceType.OBSERVED
+                and candidate.attribute in allowed
+                and (
+                    candidate.details.get("probe_id") == str(probe.probe_id)
+                    if summary
+                    else candidate.details.get("hop_id") == hop_id
+                )
+            }
+            if set(item.supporting_evidence_ids) != expected:
+                raise ValueError("T03 evidence supports an inconsistent inference.")
+        seen.add((hop_id, attribute))
+    incomplete_evidence = source.status == ToolStatus.PARTIAL and any(
+        item.code == "evidence_construction_failed" for item in source.errors
+    )
+    for hop_id in artifacts:
+        if (hop_id, "http.artifact.sha256") not in seen and (
+            not incomplete_evidence or any(probe_hop == hop_id for probe_hop, _ in seen)
+        ):
+            raise ValueError("Missing T03 artifact digest evidence.")
 
 
 @dataclass(frozen=True)
@@ -213,6 +289,8 @@ def _url(value: str, origin: str) -> tuple[str | None, str]:
 
 
 class MarkerParser(HTMLParser):
+    CDATA_CONTENT_ELEMENTS = (*HTMLParser.CDATA_CONTENT_ELEMENTS, "iframe")  # type: ignore[misc]
+
     def __init__(self, budget: Budget, origin: str, catalogue: Catalogue) -> None:
         super().__init__(convert_charrefs=False)
         self.budget = budget
@@ -233,9 +311,11 @@ class MarkerParser(HTMLParser):
         if tag in {"template", "noscript", "textarea", "title", "xmp", "iframe", "plaintext"}:
             if len(self.inert) >= 64:
                 raise ParserLimit
+            visible_iframe = tag == "iframe" and not self.inert
             self.inert.append(tag)
-            return
-        if self.inert:
+            if not visible_iframe:
+                return
+        elif self.inert:
             return
         if len(attrs) > 128 or any(len(k) > 128 or len(v or "") > 4096 for k, v in attrs):
             raise ParserLimit
@@ -254,7 +334,7 @@ class MarkerParser(HTMLParser):
         _, link = _url(attributes.get("href", ""), self.origin) if tag == "a" else (None, "")
         for rule in self.rules:
             version = None
-            rule_id, _, _, _, kind, token, _ = rule
+            rule_id, _, _, _, kind, token, _, _ = rule
             match = False
             if kind == "generator":
                 prefix, _, suffix = generator.partition(token)
@@ -384,12 +464,14 @@ def _scan(
         state, reason = "partial", "timeout"
     except Exception:
         state, reason = ("partial" if parser.matches else "error"), "analysis_failed"
-    return ArtifactAssessment(
+    return _web.construct(
+        ArtifactAssessment,
         artifact_id=artifact.artifact_id,
         probe_id=artifact.probe_id,
         hop_id=artifact.hop_id,
         origin=artifact.final_origin,
         sha256=artifact.sha256,
+        observed_at=artifact.observed_at,
         state=state,
         reason=reason,
         decoding=decoding,
@@ -401,14 +483,20 @@ class TechnologyDetector:
     def __init__(self, *, clock: Callable[[], float] = monotonic) -> None:
         self._clock = clock
 
-    def execute(self, request: TechnologyRequest) -> ToolResult[TechnologyResult]:
+    def execute(self, request: TechnologyRequest) -> TechnologyToolResult:
         return self._run(request, Budget.start(request.timeout, self._clock))
 
     def execute_file(
         self, path: Path, timeout: float, output: Path | None = None
-    ) -> ToolResult[TechnologyResult]:
+    ) -> TechnologyToolResult:
         budget = Budget.start(timeout, self._clock)
-        result = _web.envelope(ToolResult[TechnologyResult], "T06", datetime.now(UTC))
+        result = TechnologyToolResult(
+            execution_id=uuid4(),
+            target="[redacted]",
+            status=ToolStatus.FAILED,
+            started_at=datetime.now(UTC),
+            duration_ms=0,
+        )
         try:
             source = read_source(path, output, budget)
             return self._run(TechnologyRequest(source=source, timeout=timeout), budget)
@@ -420,9 +508,15 @@ class TechnologyDetector:
             result.errors = [_web.error("invalid_artifact_input")]
         return result
 
-    def _run(self, request: TechnologyRequest, budget: Budget) -> ToolResult[TechnologyResult]:
+    def _run(self, request: TechnologyRequest, budget: Budget) -> TechnologyToolResult:
         start = budget.deadline - request.timeout
-        result = _web.envelope(ToolResult[TechnologyResult], "T06", datetime.now(UTC))
+        result = TechnologyToolResult(
+            execution_id=uuid4(),
+            target="[redacted]",
+            status=ToolStatus.FAILED,
+            started_at=datetime.now(UTC),
+            duration_ms=0,
+        )
         # Revalidate typed callers as well. BaseModel construction and model_copy
         # are not trust boundaries.
         try:
@@ -444,7 +538,33 @@ class TechnologyDetector:
         except Exception as exc:
             _web.rejected(result, exc)
         result.duration_ms = _web.elapsed(budget, start)
-        return result
+        self._limit_output(result)
+        return _web.seal_assessment(result, MAX_TECHNOLOGY_OUTPUT)
+
+    @staticmethod
+    def _limit_output(result: TechnologyToolResult) -> None:
+        data = result.data
+        if data is None or result.serialized_size() <= MAX_TECHNOLOGY_OUTPUT:
+            return
+        _web.construction_problem(result, "output_limit")
+        findings = list(data.findings)
+        features = list(data.feature_signals)
+        limitations = tuple(dict.fromkeys((*data.limitations, "output_limit")))
+        while (findings or features) and result.serialized_size() > MAX_TECHNOLOGY_OUTPUT:
+            removed = (features if features else findings).pop()
+            identifiers = {removed.evidence_id, *removed.observation_ids}
+            result.evidence = [
+                item for item in result.evidence if item.evidence_id not in identifiers
+            ]
+            result.data = TechnologyResult.model_validate(
+                data.model_dump(mode="python")
+                | {
+                    "findings": findings,
+                    "feature_signals": features,
+                    "limitations": limitations,
+                    "detection_state": "detected" if findings or features else "unknown",
+                }
+            )
 
     def _analyze(
         self,
@@ -452,7 +572,7 @@ class TechnologyDetector:
         artifacts: tuple[HttpArtifact, ...],
         catalogue: Catalogue,
         budget: Budget,
-        result: ToolResult[TechnologyResult],
+        result: TechnologyToolResult,
     ) -> None:
         if source.data is None:
             result.status = ToolStatus.SKIPPED
@@ -465,7 +585,14 @@ class TechnologyDetector:
         if source.status != ToolStatus.SUCCESS or source.data.artifacts_omitted:
             limitations.append("incomplete_source")
         for artifact in artifacts:
-            assessment, matches = _scan(artifact, budget, catalogue)
+            try:
+                assessment, matches = _scan(artifact, budget, catalogue)
+            except CancelledError:
+                raise
+            except Exception:
+                if "construction_failed" not in limitations:
+                    limitations.append("construction_failed")
+                continue
             assessments.append(assessment)
             for match in matches:
                 groups[artifact.final_origin, match.rule[1]].append((artifact, match))
@@ -488,14 +615,22 @@ class TechnologyDetector:
                 if "output_limit" not in limitations:
                     limitations.append("output_limit")
                 continue
-            finding, items = _finding(source.execution_id, origin, matches_by_artifact, versions)
+            try:
+                finding, items = _finding(
+                    source.execution_id, origin, matches_by_artifact, versions
+                )
+            except CancelledError:
+                raise
+            except Exception:
+                if "construction_failed" not in limitations:
+                    limitations.append("construction_failed")
+                continue
             if len(versions) > 1 and "version_conflict" not in limitations:
                 limitations.append("version_conflict")
             (features if finding.category == "feature" else findings).append(finding)
             evidence.extend(items)
         analyzed = sum(a.decoding is not None for a in assessments)
-        result.data = _web.construct(
-            TechnologyResult,
+        fields = dict(
             input_execution_id=source.execution_id,
             hostname=source.data.hostname,
             registrable_domain=source.data.registrable_domain,
@@ -509,6 +644,14 @@ class TechnologyDetector:
             detection_state="detected" if findings or features else "unknown",
             limitations=limitations,
         )
+        try:
+            result.data = _web.construct(TechnologyResult, **fields)
+        except CancelledError:
+            raise
+        except Exception:
+            if "construction_failed" not in limitations:
+                limitations.append("construction_failed")
+            result.data = TechnologyResult.model_validate(fields)
         result.evidence = evidence
         if (
             not budget.remaining()
@@ -519,6 +662,8 @@ class TechnologyDetector:
         elif any(a.reason == "analysis_failed" for a in assessments) and not (
             evidence or any(a.state == "analyzed" for a in assessments)
         ):
+            result.status = ToolStatus.FAILED
+        elif "construction_failed" in limitations and not assessments:
             result.status = ToolStatus.FAILED
         elif not assessments or all(a.state == "skipped" for a in assessments):
             result.status = ToolStatus.SKIPPED
@@ -547,14 +692,15 @@ def _finding(
     versions: tuple[str, ...],
 ) -> tuple[TechnologyFinding, list[Evidence]]:
     evidence: list[Evidence] = []
-    distinct: dict[UUID, set[str]] = defaultdict(set)
-    confidence = max((match.rule[6] for _, match in matches), key=LEVELS.__getitem__)
+    confidence = confidence_for(
+        [(artifact.artifact_id, match.ordinal, match.rule) for artifact, match in matches],
+        versions,
+    )
     for artifact, match in matches:
-        rule_id, _, _, _, kind, token, strength = match.rule
-        if strength == "medium":
-            distinct[artifact.artifact_id].add(rule_id)
+        rule_id, _, _, _, kind, token, _, family = match.rule
         evidence.append(
-            Evidence(
+            _web.construct(
+                Evidence,
                 evidence_id=uuid4(),
                 subject=origin,
                 attribute="technology.marker",
@@ -571,17 +717,15 @@ def _finding(
                     "hop_id": str(artifact.hop_id),
                     "signature_id": rule_id,
                     "marker_kind": kind,
+                    "signal_family": family,
                     "tag_ordinal": match.ordinal,
                     "version": match.version,
                 },
             )
         )
-    if any(len(ids) >= 2 for ids in distinct.values()):
-        confidence = "high"
-    if len(versions) > 1 and confidence == "high":
-        confidence = "medium"
-    _, technology_id, name, category, _, _, _ = matches[0][1].rule
-    inferred = Evidence(
+    _, technology_id, name, category, _, _, _, _ = matches[0][1].rule
+    inferred = _web.construct(
+        Evidence,
         evidence_id=uuid4(),
         subject=origin,
         attribute="technology.inference",
@@ -595,7 +739,8 @@ def _finding(
         supporting_evidence_ids=[item.evidence_id for item in evidence],
         details={"confidence": confidence, "versions": list(versions)},
     )
-    finding = TechnologyFinding(
+    finding = _web.construct(
+        TechnologyFinding,
         technology_id=technology_id,
         name=name,
         category=category,
