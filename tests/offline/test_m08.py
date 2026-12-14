@@ -369,26 +369,37 @@ def test_t25_approval_revision_and_evidence_permissions(tmp_path, monkeypatch):
     from website_modernization import pilot
 
     monkeypatch.setattr(pilot, "implementation_sha256", lambda: "0" * 64)
-    plan = Plan.model_validate_json(json.dumps(plan_document()))
+    from hashlib import sha256
+
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps(plan_document()))
+    approval_path = tmp_path / "approval.json"
     approval = pilot.Approval(
         plan_sha256="b" * 64, revision="0" * 40, authorization_id="synthetic", reviewer="fixture"
     )
+    approval_path.write_text(approval.model_dump_json())
+    approval_path.chmod(0o600)
     with pytest.raises(ValueError, match="Approval"):
-        pilot.execute(plan, "a" * 64, approval, tmp_path)
+        pilot.execute(plan_path, approval_path, tmp_path)
+    approval_path.write_text(
+        approval.model_copy(
+            update={"plan_sha256": sha256(plan_path.read_bytes()).hexdigest()}
+        ).model_dump_json()
+    )
 
     def simulate(session, host):
         session.status(429)
 
     monkeypatch.setattr(pilot, "_observe", simulate)
     tmp_path.chmod(0o700)
-    assert pilot.execute(plan, "b" * 64, approval, tmp_path) == "access_restricted"
+    assert pilot.execute(plan_path, approval_path, tmp_path) == "access_restricted"
     journal = tmp_path / "pilot.jsonl"
     assert journal.stat().st_mode & 0o777 == 0o600
     initial, status, finished = (json.loads(line) for line in journal.read_text().splitlines())
     assert initial["approval"] == "synthetic" and status["access_status"] == 429
     assert finished["dns"] == finished["connections"] == 0
     with pytest.raises(FileExistsError):
-        pilot.execute(plan, "b" * 64, approval, tmp_path)
+        pilot.execute(plan_path, approval_path, tmp_path)
 
 
 def test_t03_t07_frozen_private_bundle(tmp_path):

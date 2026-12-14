@@ -367,17 +367,16 @@ def main(
         return 0
 
     if args.command == "verify-plan":
-        from .pilot import Approval, Plan, execute, implementation_sha256, load, validate_identities
+        from .pilot import Plan, execute, implementation_sha256, load, validate_identities
 
         if args.allow_network != bool(args.approval and args.output_dir) or (
             not args.allow_network and (args.approval or args.output_dir)
         ):
             pilot.error("Live execution requires the network flag, approval and private output.")
         try:
-            plan, digest = load(args.plan, Plan)
             if args.allow_network:
-                approval, _ = load(args.approval, Approval, private=True)
-                return 0 if execute(plan, digest, approval, args.output_dir) == "completed" else 3
+                return 0 if execute(args.plan, args.approval, args.output_dir) == "completed" else 3
+            plan, digest = load(args.plan, Plan)
             validate_identities(plan)
         except (OSError, ValueError):
             print(

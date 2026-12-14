@@ -249,8 +249,10 @@ def validate_identities(plan: Plan) -> list[dict[str, str]]:
     return observations
 
 
-def execute(plan: Plan, plan_hash: str, approval: Approval, output: Path) -> str:
-    """Run only after the operator has separately approved this revision and plan."""
+def execute(plan_path: Path, approval_path: Path, output: Path) -> str:
+    """Load exact approved bytes and run within the approved scope."""
+    plan, plan_hash = load(plan_path, Plan)
+    approval, _ = load(approval_path, Approval, private=True)
     if (
         approval.plan_sha256 != plan_hash
         or approval.revision != plan.revision
