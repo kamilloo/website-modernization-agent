@@ -37,7 +37,7 @@ from .observations import (
 from .qualification import RULES_SHA256, evaluate, incomplete_qualification, load_rules
 from .quota import RegistryCoordinator
 from .store import Store
-from .workflow import CompletedAudit, _identity, candidate_report, summarize
+from .workflow import CompletedAudit, _identity, expected_candidate, summarize
 
 
 def validate_run(
@@ -316,11 +316,13 @@ def validate_run(
         if replayed != qualification:
             raise ValueError("Qualification replay differs from persisted decision.")
         candidate_ref = candidate_refs.get(audit.audit_id)
-        if (candidate_ref is not None) != (replayed.status == "CANDIDATE"):
+        if (candidate_ref is not None) != (audit.candidate_publication == "published") or (
+            replayed.status == "CANDIDATE"
+        ) != (audit.candidate_publication in {"published", "failed"}):
             raise ValueError("Candidate artifact disagrees with qualification.")
         if candidate_ref:
             candidate = decode(candidate_ref, CandidateReport, "candidates", audit.audit_id)
-            if candidate.candidate_id in candidate_ids or candidate != candidate_report(
+            if candidate.candidate_id in candidate_ids or candidate != expected_candidate(
                 audit, replayed, candidate.candidate_id
             ):
                 raise ValueError("Candidate evidence or identity mismatch.")

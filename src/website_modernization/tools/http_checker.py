@@ -47,6 +47,7 @@ from ..network.http import (
     ResponseLimit,
     media_type,
 )
+from ..network.pilot import PilotStop, active
 from ..network.policy import checked_hostname
 from ..network.resolver import DnspythonResolver, Resolver
 from ..network.transport import ConnectionTrace
@@ -462,6 +463,8 @@ class HTTPChecker:
                             cast(list[str], response.extensions["wma_locations"]),
                             hop_budget,
                         )
+                        if active.get() is not None and next_url is None:
+                            raise PilotStop("redirect_outside_scope")
                         if next_url in seen:
                             redirect, next_url = "loop", None
                         elif next_url is not None and index == 5:

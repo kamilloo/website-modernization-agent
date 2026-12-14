@@ -1,6 +1,7 @@
 """Single-endpoint recursive DNS transport and bounded answer parsing."""
 
 import base64
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from ipaddress import ip_address
@@ -44,6 +45,7 @@ from ..models.dns import (
 )
 from ..models.tool import ToolError
 from .budget import Budget
+from .pilot import PilotStop, active
 from .policy import (
     MAX_ALIASES,
     MAX_QUERY_RECORDS,
@@ -301,15 +303,20 @@ def _verify(question: dns.message.Message, response: dns.message.Message) -> Non
 class _DeadlineSocket:
     """Supply blocking I/O with monotonic remaining time to dnspython's wire API."""
 
-    def __init__(self, sock: socket, budget: Budget) -> None:
+    def __init__(
+        self, sock: socket, budget: Budget, before_udp: Callable[[], None] | None = None
+    ) -> None:
         self._sock = sock
         self._budget = budget
+        self._before_udp = before_udp
         self.family: AddressFamily = sock.family
 
     def _arm(self) -> None:
         self._sock.settimeout(self._budget.require_remaining())
 
     def sendto(self, data: bytes, endpoint: tuple[str, int]) -> int:
+        if self._before_udp is not None:
+            self._before_udp()
         self._arm()
         return self._sock.sendto(data, endpoint)
 
@@ -330,10 +337,24 @@ def _exchange(
     request: dns.message.Message, resolver: ResolverConfig, budget: Budget, *, tcp: bool
 ) -> dns.message.Message:
     budget.require_remaining()
+    restrictions = active.get()
+
+    def before_transaction() -> None:
+        if restrictions is not None:
+            question = request.question[0]
+            restrictions.dns(
+                question.name.to_text(),
+                dns.rdatatype.to_text(question.rdtype),
+                resolver,
+                budget,
+                tcp,
+            )
+
     family = AF_INET if ip_address(resolver.address).version == 4 else AF_INET6
     with socket(family, SOCK_STREAM if tcp else SOCK_DGRAM) as sock:
-        wire_socket = _DeadlineSocket(sock, budget)
+        wire_socket = _DeadlineSocket(sock, budget, before_transaction if not tcp else None)
         if tcp:
+            before_transaction()
             sock.settimeout(budget.require_remaining())
             sock.connect((resolver.address, resolver.port))
             return dns.query.tcp(
@@ -396,6 +417,15 @@ class DnspythonResolver:
             budget.require_remaining()
             if rcode in (dns.rcode.NOERROR, dns.rcode.NXDOMAIN):
                 records, chain, limited = _answers(response, question, observed_at)
+                restrictions = active.get()
+                if restrictions is not None:
+                    for alias in chain:
+                        restrictions.alias(alias, question.qtype.value)
+                    for record in records:
+                        if record.rrtype == RecordType.CNAME and isinstance(
+                            record.payload, NameData
+                        ):
+                            restrictions.alias(record.payload.target, question.qtype.value)
                 terminal = chain[-1] if chain else question.qname
                 if rcode == dns.rcode.NXDOMAIN:
                     if any(record.rrtype != RecordType.CNAME for record in records) or limited:
@@ -415,6 +445,8 @@ class DnspythonResolver:
                     else:
                         status = QueryStatus.REFERRAL if referral else QueryStatus.INCONCLUSIVE
             else:
+                if active.get() is not None and rcode == dns.rcode.REFUSED:
+                    raise PilotStop("dns_access_restricted")
                 status = {
                     dns.rcode.SERVFAIL: QueryStatus.SERVFAIL,
                     dns.rcode.REFUSED: QueryStatus.REFUSED,

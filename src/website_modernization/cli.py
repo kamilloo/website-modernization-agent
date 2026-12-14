@@ -5,6 +5,7 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Never
+from uuid import UUID
 
 from pydantic import ValidationError
 
@@ -327,6 +328,16 @@ def main(
     discovery.add_argument("--allow-network", action="store_true")
     discovery.add_argument("--batch-timeout", type=float, default=1800.0, metavar="SECONDS")
     discovery.add_argument("--website-timeout", type=float, default=180.0, metavar="SECONDS")
+    pilot = commands.add_parser("verify-plan", help="Validate a restricted verification plan")
+    pilot.add_argument("--plan", type=Path, required=True)
+    pilot.add_argument("--approval", type=Path)
+    pilot.add_argument("--output-dir", type=Path)
+    pilot.add_argument("--allow-network", action="store_true")
+    reader = commands.add_parser(
+        "replay", help="Verify and replay a private discovery audit offline"
+    )
+    reader.add_argument("--run-dir", type=Path, required=True)
+    reader.add_argument("--audit-id", type=UUID, required=True)
     args, extra = parser.parse_known_args(argv)
     if extra:
         if args.command == "discover":
@@ -340,6 +351,46 @@ def main(
         if args.command in m06:
             m06[args.command].error("Invalid assessment arguments.")
         parser.error(f"unrecognized arguments: {' '.join(extra)}")
+    if args.command == "replay":
+        from .discovery.replay import replay
+        from .discovery.store import UnsupportedDiscoverySchema
+
+        try:
+            decision = replay(args.run_dir, args.audit_id)
+        except UnsupportedDiscoverySchema as error:
+            print(str(error), file=sys.stderr)
+            return 1
+        except (OSError, ValueError):
+            print("Private run is incomplete, incompatible or damaged.", file=sys.stderr)
+            return 1
+        print(decision.status)
+        return 0
+
+    if args.command == "verify-plan":
+        from .pilot import Approval, Plan, execute, implementation_sha256, load, validate_identities
+
+        if args.allow_network != bool(args.approval and args.output_dir) or (
+            not args.allow_network and (args.approval or args.output_dir)
+        ):
+            pilot.error("Live execution requires the network flag, approval and private output.")
+        try:
+            plan, digest = load(args.plan, Plan)
+            if args.allow_network:
+                approval, _ = load(args.approval, Approval, private=True)
+                return 0 if execute(plan, digest, approval, args.output_dir) == "completed" else 3
+            validate_identities(plan)
+        except (OSError, ValueError):
+            print(
+                "Verification plan, approval or private evidence could not be validated.",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"dry-run plan_sha256={digest} implementation_sha256={implementation_sha256()} "
+            f"websites={len(plan.websites)} transactions=0"
+        )
+        return 0
+
     if args.command == "domain":
         return _run_domain(args.target, args.output)
 
@@ -389,7 +440,9 @@ def main(
             return 1
         print(
             f"{batch.state} run={batch.run_id} accepted={batch.accepted} "
-            f"rejected={batch.rejected} candidates={batch.candidate_numerator}"
+            f"rejected={batch.rejected} candidates={len(batch.candidates)} "
+            f"candidate_qualified={batch.candidate_numerator} "
+            f"candidate_publication_failed={batch.candidate_publication_failed}"
         )
         return 3 if batch.state == "partial" else 0
 

@@ -14,6 +14,7 @@ import httpx
 from ..models.http import HTML_TYPES, MAX_BODY, MEDIA_COMPONENT, REDIRECT_CODES, BodyOutcome
 from .budget import Budget
 from .destination import Destination
+from .pilot import active
 from .transport import ConnectionTrace, SecureTransport, tls_context, trust_bundle
 
 HEADER_LIMIT = 64 * 1024
@@ -219,6 +220,9 @@ class PinnedHTTPTransport(httpx.BaseTransport):
             or url.raw_path.startswith(b"//")
         ):
             raise ValueError("Request does not match the authorized HTTP origin.")
+        restrictions = active.get()
+        if restrictions is not None:
+            restrictions.http(destination.scheme, destination.hostname, url.raw_path)
         connection: AbstractContextManager[Socket]
         if destination.scheme == "https":
             self._budget.require_remaining()
@@ -235,6 +239,8 @@ class PinnedHTTPTransport(httpx.BaseTransport):
                 url.raw_path,
                 b"text/html, application/xhtml+xml, */*;q=0.1",
             )
+            if restrictions is not None:
+                restrictions.status(status)
             response = httpx.Response(
                 status,
                 headers=raw_headers,

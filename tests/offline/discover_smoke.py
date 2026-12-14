@@ -50,3 +50,21 @@ with TemporaryDirectory() as temporary:
     with patch("website_modernization.network.registry.exchange", side_effect=AssertionError):
         synthetic = run_case(root / "network-fixture", CASES[0])
     assert synthetic["actual"] == "CANDIDATE" and synthetic["with_evidence"] > 0
+    with patch(
+        "website_modernization.discovery.workflow.candidate_report",
+        side_effect=ValueError("Synthetic candidate preparation failure."),
+    ):
+        result = run_case(root / "candidate-recovery", CASES[0])
+    assert result["actual"] == "CANDIDATE"
+    recovered = next((root / "candidate-recovery").rglob("batch.json"))
+    document = json.loads(recovered.read_bytes())
+    assert document["candidate_publication_failed"] == 1
+    assert document["state"] == "partial" and document["candidates"] == []
+    audit_id = document["audits"][0]["identity"]
+    assert main(["replay", "--run-dir", str(recovered.parent), "--audit-id", audit_id]) == 0
+    historic = root / "historical"
+    historic.mkdir(mode=0o700)
+    historic_manifest = historic / "run.json"
+    historic_manifest.write_text('{"schema_version":"1.1"}')
+    historic_manifest.chmod(0o600)
+    assert main(["replay", "--run-dir", str(historic), "--audit-id", audit_id]) == 1

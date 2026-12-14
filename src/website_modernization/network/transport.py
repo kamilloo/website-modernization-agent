@@ -16,6 +16,7 @@ import certifi
 from ..models.web import PeerObservation
 from .budget import Budget
 from .destination import Destination, DestinationAuthorizer, DestinationDenied
+from .pilot import PilotStop, active
 from .policy import numeric_ip
 
 
@@ -72,6 +73,10 @@ def _dial(address: str, port: int, budget: Budget) -> _Connected:
     owned = False
     try:
         sock.settimeout(budget.require_remaining())
+        restrictions = active.get()
+        if restrictions is not None:
+            restrictions.connect(address, port, budget)
+            sock.settimeout(budget.require_remaining())
         sock.connect(endpoint)
         owned = True
         return _Connected(sock)
@@ -97,7 +102,17 @@ class SecureTransport:
     def tcp(
         self, destination: Destination, budget: Budget, trace: ConnectionTrace
     ) -> Iterator[socket.socket]:
-        proof = self._authorizer.authorize(destination, budget)
+        from .destination import DestinationResolutionError
+
+        restrictions = active.get()
+        if restrictions is not None:
+            restrictions.destination(destination.hostname, destination.scheme)
+        try:
+            proof = self._authorizer.authorize(destination, budget)
+        except (DestinationDenied, DestinationResolutionError):
+            if restrictions is not None:
+                raise PilotStop("destination_authorization_failed") from None
+            raise
         selected = min(
             proof.addresses,
             key=lambda address: (numeric_ip(address).version, int(numeric_ip(address))),
@@ -145,6 +160,8 @@ class SecureTransport:
                 budget.require_remaining()
                 assert trace.peer is not None
                 if _peer(encrypted) != (trace.peer.peer_ip, trace.peer.peer_port):
+                    if active.get() is not None:
+                        raise PilotStop("unexpected_tls_peer")
                     raise DestinationDenied("TLS peer does not match the authorized endpoint.")
                 trace.handshake_completed = True
                 yield encrypted

@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0",
+  "revision": "0000000000000000000000000000000000000000",
+  "implementation_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "purpose_ref": "synthetic-dry-run",
+  "terms_ref": "synthetic-terms",
+  "reference_ref": "synthetic-reference",
+  "retention_days": 1,
+  "starts_at": "2026-12-14T10:00:00Z",
+  "expires_at": "2026-12-14T12:00:00Z",
+  "resolver": {
+    "address": "9.9.9.9"
+  },
+  "websites": [
+    "shop.example.pl"
+  ],
+  "hosts": [
+    "shop.example.pl"
+  ],
+  "protocols": "http_and_https",
+  "questions": [
+    [
+      "shop.example.pl.",
+      "A"
+    ],
+    [
+      "shop.example.pl.",
+      "AAAA"
+    ],
+    [
+      "shop.example.pl.",
+      "CNAME"
+    ],
+    [
+      "example.pl.",
+      "NS"
+    ],
+    [
+      "example.pl.",
+      "MX"
+    ],
+    [
+      "example.pl.",
+      "TXT"
+    ],
+    [
+      "example.pl.",
+      "SOA"
+    ],
+    [
+      "example.pl.",
+      "CAA"
+    ],
+    [
+      "_dmarc.example.pl.",
+      "TXT"
+    ]
+  ]
+}
