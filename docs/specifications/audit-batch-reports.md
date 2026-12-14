@@ -19,3 +19,6 @@ Provide offline pure qualification replay API from stored validated audit/tool r
 Each audit records evidence counts by tool. Qualification references resolve against the hashed original tool file, including its validated hop, attempt or artifact context. The audit does not repeat the complete evidence index. Audit slots record retention of observations and reconcile missing prerequisites and all incomplete assessments. Qualification, evidence summarization and audit construction failures have explicit processing issue codes. Safe incomplete reports preserve earlier tool artifacts. Persistence failures leave the run unfinalized and stop further network work.
 
 Hashes check byte integrity and related identities within the local run. A writer capable of replacing the entire run can also replace its hashes. The local store provides no signature or external authenticity evidence.
+
+## M08 prepared refinement
+[Candidate recovery and compatibility](discovery-recovery-compatibility.md) addresses CR-M07-007 residual; version changes explicit, preserve decision evidence, publication counts and replay. No silent migration or implementation yet.

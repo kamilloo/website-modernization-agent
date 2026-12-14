@@ -92,3 +92,6 @@ M07 accepted and merged on 2026-12-13 within verified offline/synthetic technica
 Preserve CR-M03-006 (M08 controlled PSL updates), CR-M04-007 (plain DNS), CR-M04-008 (M08 IP policy maintenance), CR-M04-009 (scoped M05 closure), CR-M05-005 (header redaction), CR-M05-009 (identity-only), CR-M05-010 (chain/revocation limitation), CR-M05-011 (controlled permitted live evaluation M08), CR-M06-007 (enclosing resolver/hop provenance retained), CR-M06-010 (.pl only), CR-M06-011 (M08 independent holdout), CR-M06-012 (cross-platform open), CR-M06-013 (comparative detector limitation). Continue independent tools on blocked/skipped T05, preserve unknowns, no quota circumvention. M08 compatibility policy for discovery schema/rules 1.1; historical draft 1.0 artifacts tied to original revision. No live customer/registry requests in CI.
 
 [Final acceptance](evaluation/m07-acceptance.md).
+
+## M08 readiness gates
+[Release readiness](specifications/v0.1-release-readiness.md) retains all prior limitations and scoped closures. Independent datasets, current maintenance evidence, permitted live verification and distribution rights pending. Separate human release approval mandatory.

@@ -60,3 +60,6 @@
 - PR #6 merged at ae2c4aa; accepted revision e805f8e. 772 tests, 94% statement coverage exact-head CI.
 - Sequential UC-001, private reporting, integrity replay, qualification rules/report schema 1.1 accepted within offline/synthetic scope. CR-M07-001–006 closed, 007 accepted with residual candidate-construction refinement M08, 008–012 dispositions retained.
 - CR-M03-005 closed measured benchmark scope; CR-M06-009 closed run-local quota scope. CR-M06-008 remains open, live NASK access disabled. All earlier deferrals preserved. M08 next; no release.
+
+## M08 preparation — 2026-12-14
+- Prepared validation/readiness milestone, independent evaluation protocol, controlled live policy, security maintenance, candidate recovery/compatibility, release gates and Codex task. No implementation, measured results, live access or release.

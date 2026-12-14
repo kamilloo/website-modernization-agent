@@ -163,3 +163,6 @@ Use a new or empty operator-owned output directory. Reports are private and may 
 
 [CLI and exit codes](docs/specifications/cli-specification.md) · [UC-001 workflow](docs/specifications/workflows/UC-001-sequential-candidate-discovery.md) · [Evaluation and review status](docs/evaluation/m07-implementation.md).
 M07 accepted and merged on 2026-12-13 within verified offline/synthetic technical scope. CR-M03-005 closed within measured six-host duplicate-heavy synthetic benchmark scope; retain the PSL worker and integrity checks. CR-M06-009 closed within verified single-run registry coordination scope; no cross-process/daily enforcement guarantee. CR-M06-008 remains OPEN: NASK access=unverified, production quota mapping empty, blocked before DNS. No live authorization or V0.1 release.
+
+## Next technical milestone — M08
+Prepared validation and release readiness: [milestone](docs/planning/milestones/M08-validation-release-readiness.md), [evaluation protocol](docs/evaluation/m08-independent-evaluation.md), [Codex task](docs/tasks/M08-codex-task.md). Implementation pending; no live pilot, NASK enablement or release authorized.

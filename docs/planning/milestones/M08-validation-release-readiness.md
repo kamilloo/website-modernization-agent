@@ -1,0 +1,58 @@
+# M08 — V0.1 validation and release readiness
+Prepared 2026-12-14; implementation and evaluation pending. Baseline M01–M07 accepted within recorded scopes; [M07 acceptance](../../evaluation/m07-acceptance.md). Track A, Poland-only market, deterministic UC-001. No release or live registry enablement authorized. M08 is readiness work, not authorization to publish or operate unrestricted.
+## Deliverables
+1. Freeze accepted baseline, trace FR-001–016/NFR-001–013 and existing test scenarios; independent evaluation protocol and datasets.
+2. CR-M03-006 controlled PSL maintenance and CR-M04-008 special-purpose address policy maintenance.
+3. CR-M07-007 candidate construction recovery and report invariants; compatibility policy.
+4. Offline evaluation and broader unique-host performance benchmark; manual comparison.
+5. Controlled live verification harness and operator protocol; separately approved execution only.
+6. Dependency, license, privacy, packaging, security and release candidate readiness evidence.
+7. Independent review, explicit human decision on technical readiness; separate decisions on live operations and release.
+Read [evaluation protocol](../../evaluation/m08-independent-evaluation.md), [live policy](../../specifications/controlled-live-verification.md), [maintenance](../../specifications/security-maintenance.md), [recovery and compatibility](../../specifications/discovery-recovery-compatibility.md), [release gates](../../specifications/v0.1-release-readiness.md), [Codex task](../../tasks/M08-codex-task.md).
+## Verification catalogue
+| ID | Scenario |
+|---|---|
+| M08-T01 | Exact baseline, lock, versions, provenance, all 772 prior regression scenarios |
+| M08-T02 | FR/NFR and M02–M07 test traceability with explicit gaps |
+| M08-T03 | Independent label freeze, dataset split, conflict/unknown adjudication and no leakage |
+| M08-T04 | T06 holdout evaluation, misleading/copied markers, origin, version uncertainty |
+| M08-T05 | UC-001 holdout, all five outcomes, unknowns, evidence and review precedence |
+| M08-T06 | Core factual comparisons and coverage denominators, manual timed baseline |
+| M08-T07 | Independent evaluation reproducibility and discrepancy ledger |
+| M08-T08 | PSL upstream provenance, license and exact hash, no runtime retrieval |
+| M08-T09 | PSL changes, IDN, wildcard/exception, ICANN/private boundary and old identity replay |
+| M08-T10 | PSL corrupted/missing snapshot and environment/cache/network guard |
+| M08-T11 | IANA IPv4/IPv6 source comparison, special-purpose changes and retained stricter denials |
+| M08-T12 | Address boundary fixtures and Python classification differences, mapped/scoped/translation |
+| M08-T13 | Resolver and destination policy actual path regressions, proof/peer/redirect checks |
+| M08-T14 | Candidate pure construction transient exception recovery, no repeated tools |
+| M08-T15 | Permanent candidate construction/size failure, explicit degraded publication, reconciled counts and replay |
+| M08-T16 | Cancellation and actual storage failure stop further outbound work, incomplete manifest |
+| M08-T17 | Mixed groups/duplicates and candidate recovery, next website continues |
+| M08-T18 | Historical 1.0 rejection, accepted 1.1 fixture replay or explicit supported-version rejection |
+| M08-T19 | Changed PSL/IP/rules/tool pin mismatch, tamper, unsupported schema, no silent migration |
+| M08-T20 | Current schema roundtrip, complete report bounds, CLI/API stability and offline replay |
+| M08-T21 | Unique-host 10/30/100 benchmark, duplicate-heavy baseline, timing/resource/limit evidence |
+| M08-T22 | Live plan validation, explicit authorization record, exact scope and resolver, default no sockets |
+| M08-T23 | Out-of-scope redirect/alias destination blocked before connection, no private destination |
+| M08-T24 | Request budget, elapsed budget, pacing, stop on denial/429 and cancellation |
+| M08-T25 | Real network comparison procedure and safe evidence recording (offline fixtures in CI) |
+| M08-T26 | T05 unverified manifest and empty production quota remain; no live RDAP |
+| M08-T27 | Dependency/advisory/license inventory, package rights and unresolved gates |
+| M08-T28 | Privacy, private output, secret scanning and synthetic public examples |
+| M08-T29 | Linux supported environment, unsupported platforms safe failure/documentation |
+| M08-T30 | Locked checks, offline guard, wheel build, isolated hash-checked installation |
+| M08-T31 | Release candidate identity, artifact manifest, reproducible inputs, rollback instructions |
+| M08-T32 | No tag/publish/deploy/registry enablement in task; explicit independent release decision |
+## Acceptance (all initially unchecked)
+- [ ] Baseline and complete traceability, regression and installed-wheel checks pass.
+- [ ] Independently labelled T06 and qualification holdouts frozen and evaluated; gaps and discrepancies reviewed.
+- [ ] Core factual/coverage metrics, manual comparison and broader benchmark reported honestly.
+- [ ] PSL maintenance reviewed and tested; CR-M03-006 disposition supported.
+- [ ] IP policy maintenance reviewed and tested; CR-M04-008 disposition supported.
+- [ ] Candidate recovery and replay verified; CR-M07-007 residual disposition supported.
+- [ ] Compatibility and supported platform policy verified.
+- [ ] Live verification protocol tested offline; actual permitted live evidence reviewed or explicit blocked status retained; CR-M05-011 cannot close without actual evidence.
+- [ ] Dependency/security/license/privacy and release candidate evidence reviewed; unresolved mandatory gates block release recommendation.
+- [ ] Independent human technical acceptance at exact revision; separate release authorization still required.
+M08 may deliver offline readiness while live/rights/holdout gates remain open; do not mark full validation complete if mandatory evidence absent. Do not waive gates silently. No calendar or effort commitment. Preserve all earlier scope limitations and closed-scope findings.
