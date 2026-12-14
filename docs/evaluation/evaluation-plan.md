@@ -34,3 +34,6 @@ Future experiment: deterministic audit vs single agent vs selective tool calling
 
 ## M08 preparation
 [Independent evaluation protocol](m08-independent-evaluation.md) defines frozen holdout strata, label independence, metrics and broader performance/manual comparison. Actual independent labels and live authorization not supplied; no measured M08 results. Existing authored corpora remain regression only.
+
+## M08 offline acceptance
+841 tests, 6050/6453 statements (94%) exact-head CI. Verified artifact-based scorer and explicit unresolved/missing denominators accepted; no independently measured accuracy or manual savings. Synthetic benchmark 6.289/18.669/62.367s for 10/30/100 unique hosts, three trials each, all audits partial. M08 offline engineering accepted 2026-12-14; [acceptance](../evaluation/m08-offline-acceptance.md). Full validation OPEN: D02/D03 independent holdouts, D06 separately authorized actual live verification, D07 paired manual comparison, distribution rights and release review pending. CR-M06-008 remains OPEN; NASK access blocked before DNS, empty verified quota map. No live execution or release.

@@ -44,3 +44,6 @@ No new direct network path, proof reuse or quota bypass. Prior scoped M05 closur
 
 ## M08 maintenance and permitted verification
 [Security maintenance](security-maintenance.md) and [controlled live policy](controlled-live-verification.md) prepared. Actual live pilot requires separate exact-plan approval and reviewed harness; no live traffic in CI or Codex task. CR-M03-006/CR-M04-008/CR-M05-011 remain open; CR-M06-008 unchanged.
+
+## M08 scoped offline acceptance
+CR-M04-008 and CR-M03-006 closed scoped maintenance procedures; conservative policy and pins retained. Pilot plan 1.1 uses per-I/O authorization clamps and DNS/HTTP application response reservations, not total wire bytes; root-only scope, synthetic verification only. CR-M05-011 remains OPEN pending actual permitted evidence; prior scoped M05 closure unchanged. M08 offline engineering accepted 2026-12-14; [acceptance](../evaluation/m08-offline-acceptance.md). Full validation OPEN: D02/D03 independent holdouts, D06 separately authorized actual live verification, D07 paired manual comparison, distribution rights and release review pending. CR-M06-008 remains OPEN; NASK access blocked before DNS, empty verified quota map. No live execution or release.

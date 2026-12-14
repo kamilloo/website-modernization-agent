@@ -36,3 +36,7 @@ T05/T06 technically accepted, M07 next. [Acceptance](../evaluation/m06-acceptanc
 ## M07 progress
 M07 accepted within verified offline/synthetic scope; [acceptance](../evaluation/m07-acceptance.md). CR-M03-005 closed measured scope; CR-M06-009 closed run-local scope; CR-M06-008 OPEN, live NASK access blocked before DNS. M08 next. Preserve all earlier findings, candidate-construction refinement CR-M07-007, independent holdout and broader unique-host performance evaluation, compatibility policy and operational restrictions.
 Seven of eight technical milestones complete; no release or operational readiness claim.
+
+## M08 status
+M08 offline engineering accepted 2026-12-14; [acceptance](../evaluation/m08-offline-acceptance.md). Full validation OPEN: D02/D03 independent holdouts, D06 separately authorized actual live verification, D07 paired manual comparison, distribution rights and release review pending. CR-M06-008 remains OPEN; NASK access blocked before DNS, empty verified quota map. No live execution or release.
+Seven of eight full technical milestones remain complete; M08 offline engineering accepted but full validation incomplete. No M09 implementation.
