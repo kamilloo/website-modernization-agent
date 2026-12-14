@@ -144,7 +144,7 @@ def test_t12_address_boundaries(value, expected):
 def plan_document(**overrides):
     now = datetime.now(UTC)
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "revision": "0" * 40,
         "implementation_sha256": "0" * 64,
         "purpose_ref": "synthetic",
@@ -362,7 +362,7 @@ def test_t24_resolver_counts_wire_udp_and_tcp_fallback(monkeypatch):
     finally:
         active.reset(token)
     assert sent == [("udp", ("9.9.9.9", 53)), ("tcp", ("9.9.9.9", 53))]
-    assert [event["tcp"] for event in events] == [False, True]
+    assert [event["tcp"] for event in events if "tcp" in event] == [False, True]
 
 
 def test_t25_approval_revision_and_evidence_permissions(tmp_path, monkeypatch):
@@ -395,8 +395,11 @@ def test_t25_approval_revision_and_evidence_permissions(tmp_path, monkeypatch):
     assert pilot.execute(plan_path, approval_path, tmp_path) == "access_restricted"
     journal = tmp_path / "pilot.jsonl"
     assert journal.stat().st_mode & 0o777 == 0o600
-    initial, status, finished = (json.loads(line) for line in journal.read_text().splitlines())
+    initial, registry, status, finished = (
+        json.loads(line) for line in journal.read_text().splitlines()
+    )
     assert initial["approval"] == "synthetic" and status["access_status"] == 429
+    assert registry["reason"] == "live_registry_prohibited"
     assert finished["dns"] == finished["connections"] == 0
     with pytest.raises(FileExistsError):
         pilot.execute(plan_path, approval_path, tmp_path)

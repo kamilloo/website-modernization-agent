@@ -16,7 +16,7 @@ import certifi
 from ..models.web import PeerObservation
 from .budget import Budget
 from .destination import Destination, DestinationAuthorizer, DestinationDenied
-from .pilot import PilotStop, active
+from .pilot import PilotStop, active, check_after_io, io_timeout
 from .policy import numeric_ip
 
 
@@ -72,12 +72,15 @@ def _dial(address: str, port: int, budget: Budget) -> _Connected:
     sock = socket.socket(family, socket.SOCK_STREAM)
     owned = False
     try:
-        sock.settimeout(budget.require_remaining())
+        sock.settimeout(io_timeout(budget))
         restrictions = active.get()
         if restrictions is not None:
             restrictions.connect(address, port, budget)
-            sock.settimeout(budget.require_remaining())
-        sock.connect(endpoint)
+            sock.settimeout(io_timeout(budget))
+        try:
+            sock.connect(endpoint)
+        finally:
+            check_after_io()
         owned = True
         return _Connected(sock)
     finally:
@@ -154,9 +157,12 @@ class SecureTransport:
                 do_handshake_on_connect=False,
                 suppress_ragged_eofs=False,
             ) as encrypted:
-                encrypted.settimeout(budget.require_remaining())
+                encrypted.settimeout(io_timeout(budget))
                 trace.handshake_completed = False
-                encrypted.do_handshake()
+                try:
+                    encrypted.do_handshake()
+                finally:
+                    check_after_io()
                 budget.require_remaining()
                 assert trace.peer is not None
                 if _peer(encrypted) != (trace.peer.peer_ip, trace.peer.peer_port):

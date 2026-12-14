@@ -183,8 +183,10 @@ class Store:
         strict_json(raw, max_nodes=500_000, max_string=3 * MIB)
         return raw
 
-    def load_manifest(self) -> RunManifest:
+    def load_manifest(self, expected_sha256: str | None = None) -> RunManifest:
         raw = self._read(self.fd, "run.json", BATCH_CAP)
+        if expected_sha256 is not None and sha256(raw).hexdigest() != expected_sha256:
+            raise ValueError("Run manifest integrity mismatch.")
         document = strict_json(raw, max_nodes=10_000, max_string=4096)
         if document.get("schema_version") != DISCOVERY_SCHEMA:
             raise UnsupportedDiscoverySchema(

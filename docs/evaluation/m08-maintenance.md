@@ -92,3 +92,15 @@ Added
 Removed
 
 `*.bd`, `*.kh`, `ac.tj`, `aquila.it`, `audnedaln.no`, `bentley`, `bjarkoy.no`, `bjarkøy.no`, `cc.nd.us`, `dunlop`, `frei.no`, `goo`, `helsinki`, `juniper`, `lancaster`, `lib.ms.us`, `lib.nd.us`, `mosvik.no`, `perso.sn`, `pramerica`, `redstone`, `schools.nsw.edu.au`, `trentinosudtirol.it`, `valdaosta.it`, `wolterskluwer`, `xihuan`
+
+## Reproduce the comparison offline
+
+Run the following against the four previously acquired authoritative files. The utility locates the packaged snapshot as data through the installed distribution metadata and verifies all five recorded SHA-256 values before parsing. It emits sorted rule changes, concrete identity comparisons, registry dates and both endpoint classifications for every prefix. It makes no requests and never writes a replacement snapshot or changes the address policy.
+
+```sh
+PYTHONPATH="$PWD/tests/offline" uv run --locked python evaluations/compare_m08_sources.py \
+  --distributed /review/psl-distributed.dat --immutable /review/psl-immutable.dat \
+  --ipv4 /review/iana-ipv4.xml --ipv6 /review/iana-ipv6.xml > maintenance-comparison.json
+```
+
+The corrected review rerun on Linux CPython 3.12.16 reproduced 108 additions, 26 removals and the recorded registry rows. Its JSON SHA-256 was `d64e05e5b5da6f50df3054d9f7ce8ba329211b9afa19bf7316e0efa9c2b9f5a0`. The IDNA Polish and Cook Islands exception/wildcard probes agreed. The bank.in and former Bangladesh/Cambodia wildcard probes demonstrate real identity changes outside the Polish ICANN entries. The retain rationale and review gates above still apply.

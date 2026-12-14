@@ -14,7 +14,7 @@ import httpx
 from ..models.http import HTML_TYPES, MAX_BODY, MEDIA_COMPONENT, REDIRECT_CODES, BodyOutcome
 from .budget import Budget
 from .destination import Destination
-from .pilot import active
+from .pilot import active, check_after_io, io_timeout
 from .transport import ConnectionTrace, SecureTransport, tls_context, trust_bundle
 
 HEADER_LIMIT = 64 * 1024
@@ -80,8 +80,11 @@ class ResponseReader:
         )
         self.protocol.send(h11.EndOfMessage())
         assert wire is not None
-        sock.settimeout(self.budget.require_remaining())
-        sock.sendall(wire)
+        sock.settimeout(io_timeout(self.budget))
+        try:
+            sock.sendall(wire)
+        finally:
+            check_after_io()
         return self.headers(sock)
 
     def headers(self, sock: Socket) -> tuple[int, list[tuple[bytes, bytes]], list[str]]:
@@ -137,8 +140,11 @@ class ResponseReader:
         raise AssertionError("Unreachable response state.")
 
     def read(self, sock: Socket, size: int) -> bytes:
-        sock.settimeout(self.budget.require_remaining())
-        data = sock.recv(size)
+        sock.settimeout(io_timeout(self.budget))
+        try:
+            data = sock.recv(size)
+        finally:
+            check_after_io()
         self.budget.require_remaining()
         return data
 

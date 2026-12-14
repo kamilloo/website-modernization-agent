@@ -62,3 +62,21 @@ Default website and batch budgets were 180 seconds and 1,800 seconds on the synt
 | CR-M07-012 | Run-local and Linux platform limitations remain. |
 
 Sources, extracted prefix results, hashes and rationale are in the [maintenance report](m08-maintenance.md). Release decisions and instructions are in the [operator and readiness guide](../release/v0.1-readiness.md).
+
+## Required independent review corrections
+
+| Finding | Correction and disposition |
+|---|---|
+| CR-M08-001 | Added verified original T03/T06 validation and offline re-detection, and full discovery replay for selected audits. Evaluation binds frozen inputs, original execution/version, policy pins and evidence. External summaries are explicitly unverified. |
+| CR-M08-002 | Accept unresolved references and missing predictions, report selected/adjudicated/evaluable denominators and preserve all five outcomes. Incomplete cases cannot meet minimum evaluable quotas. |
+| CR-M08-003 | Pilot plan 1.1 caps DNS and HTTP application response reservations. TLS and total wire traffic are outside that reservation. |
+| CR-M08-004 | Per-I/O timeout clamps, post-I/O authorization checks and monotonic deadline shortening. Already-dispatched I/O and OS scheduling limits are documented. |
+| CR-M08-005 | Added bounded private DNS values, DNS/proof/peer linkage, scoped redirect facts and T06 supporting evidence, with withheld fields marked unknown. The journal explicitly records T05 as not dispatched. |
+| CR-M08-006 | Offline source hash, ICANN rule/identity and IANA prefix comparison reproduces the evidence. Retain decisions pending independent acceptance. |
+| CR-M08-007 | OSV and GitHub reviewed advisory results added. Broader before-release advisory and distribution-rights review remains mandatory. |
+| CR-M08-008 | Approval matching checks exact local plan binding. Independent written approval and trustworthy custody remain operator responsibilities. |
+| CR-M08-009 | HTTP/HTTPS GET and redirects stay within the approved root-only scope. |
+| CR-M08-010 | Reviewer still adjudicates label independence, families and near-duplicate leakage. |
+| CR-M08-011 | Strict historical discovery schema rejection and pinned historical replay instructions preserved. |
+
+All corrections await independent acceptance. D02, D03, D06 and D07 and rights/licensing remain blocked. The existing synthetic benchmark is retained. The corrected evaluation and pilot paths do not change discovery's measured processing or worker counts.

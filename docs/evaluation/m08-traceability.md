@@ -72,3 +72,19 @@ Read with the accepted traceability and finding dispositions in the [M02–M07 a
 | T30 | Pinned read-only CI, untouched socket guard, isolated hash-checked install and smoke |
 | T31 | CI source/build hashes, artifact RECORD check and operator rollback guide |
 | T32 | Draft review only, release and live registry approvals pending |
+
+## Independent M08 review corrections
+
+| Finding | Evidence |
+|---|---|
+| CR-M08-001 | Verified evaluation artifact/replay pipeline and original-capture, tamper, mismatched source/version and unresolved reference tests |
+| CR-M08-002 | Qualified/unknown label and prediction denominator tests, explicit evaluated minimum and separate external mode |
+| CR-M08-003 | Pilot schema 1.1 application reserve test and operator byte-bound description |
+| CR-M08-004 | Offline expiry across pacing, UDP/TCP DNS, numeric connect, TLS handshake and HTTP read, with forward and backward clock checks |
+| CR-M08-005 | Offline private journal checks for suppressed TXT, DNS/proof/peer relationships, connected redirect scope, certificate facts and T06 source/evidence references, with T05 skip recorded |
+| CR-M08-006 | Local exact-hash guarded comparison utility, PSL semantics and corrupted source test |
+| CR-M08-007 | OSV and GitHub advisory cross-check and outstanding ownership/distribution-rights decision |
+| CR-M08-008 | Operator guide records approval custody and external authority responsibility |
+| CR-M08-009 | Root-only scope preserved with offline redirect rejection tests |
+| CR-M08-010 | Human freeze, independence and family/near-duplicate review retained |
+| CR-M08-011 | Discovery 1.0/1.1 rejection retained, documentation supplies pinned historical readers |

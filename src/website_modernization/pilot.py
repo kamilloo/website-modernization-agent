@@ -16,10 +16,20 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from .discovery.observations import evidence_reference
 from .discovery.qualification import RULES_SHA256
 from .discovery.store import directory
 from .models._json import strict_json
-from .models.dns import AddressData, DNSRequest, DNSResult, RecordType, query_plan
+from .models.dns import (
+    CAAData,
+    DNSQueryResult,
+    DNSRequest,
+    DNSResult,
+    RecordType,
+    SOAData,
+    TXTData,
+    query_plan,
+)
 from .models.http import HTTPRequest, HTTPResult
 from .models.signatures import SIGNATURE_SHA256
 from .models.technology import TechnologyRequest
@@ -27,7 +37,7 @@ from .models.tls import TLSAttempt, TLSRequest, TLSResult
 from .models.tool import ToolRequest, ToolStatus
 from .models.web import web_hosts
 from .network.budget import Budget
-from .network.http import WIRE_LIMIT
+from .network.http import HEADER_LIMIT, WIRE_LIMIT
 from .network.pilot import PilotStop, active
 from .network.policy import (
     CONFIG_VERSION,
@@ -58,7 +68,7 @@ class PilotRecord(BaseModel):
 
 
 class Plan(PilotRecord):
-    schema_version: Literal["1.0"]
+    schema_version: Literal["1.1"]
     revision: Revision
     implementation_sha256: Digest
     purpose_ref: Identifier
@@ -75,7 +85,9 @@ class Plan(PilotRecord):
     seconds: Annotated[int, Field(ge=1, le=900)] = 900
     connections: Annotated[int, Field(ge=1, le=60)] = 60
     transactions: Annotated[int, Field(ge=1, le=200)] = 200
-    response_bytes: Annotated[int, Field(ge=1, le=160 * 1024 * 1024)] = 160 * 1024 * 1024
+    application_response_bytes: Annotated[int, Field(ge=1, le=160 * 1024 * 1024)] = (
+        160 * 1024 * 1024
+    )
 
     @model_validator(mode="after")
     def scope(self) -> "Plan":
@@ -130,15 +142,22 @@ class Session:
     record: Callable[[dict[str, object]], None]
     dns_attempts: int = 0
     connection_attempts: int = 0
-    reserved_response_bytes: int = 0
+    reserved_application_bytes: int = 0
     next_connection: float = 0
     next_website: float = 0
+    authorization_deadline: float | None = None
 
     def remaining(self) -> float:
         utc = self.now()
         if not self.plan.starts_at <= utc < self.plan.expires_at:
             raise PilotStop("outside_approval_window")
-        remaining = min(self.deadline.remaining(), (self.plan.expires_at - utc).total_seconds())
+        tick = self.deadline.clock()
+        projected = tick + (self.plan.expires_at - utc).total_seconds()
+        if self.authorization_deadline is None or projected < self.authorization_deadline:
+            self.authorization_deadline = projected
+        if tick >= self.authorization_deadline:
+            raise PilotStop("outside_approval_window")
+        remaining = min(self.deadline.deadline, self.authorization_deadline) - tick
         if remaining <= 0:
             raise PilotStop("elapsed_budget")
         return remaining
@@ -150,9 +169,9 @@ class Session:
             raise PilotStop("pacing_budget")
         if delay > 0:
             self.wait(delay)
+        self.remaining()
         if self.deadline.clock() < earliest or not budget.remaining():
             raise PilotStop("pacing_budget")
-        self.remaining()
 
     def website(self) -> None:
         self.pace(self.next_website, self.deadline)
@@ -167,9 +186,9 @@ class Session:
         self.pace(self.next_connection, self.deadline)
 
     def reserve_response(self, count: int) -> None:
-        if self.reserved_response_bytes + count > self.plan.response_bytes:
+        if self.reserved_application_bytes + count > self.plan.application_response_bytes:
             raise PilotStop("response_byte_budget")
-        self.reserved_response_bytes += count
+        self.reserved_application_bytes += count
 
     def dns(
         self, name: str, kind: str, resolver: ResolverConfig, budget: Budget, tcp: bool
@@ -183,6 +202,9 @@ class Session:
         self.reserve_response(65537)
         self.dns_attempts += 1
         self.record({"dns": name, "type": kind, "tcp": tcp, "attempt": self.dns_attempts})
+
+    def dns_observation(self, query: DNSQueryResult) -> None:
+        self.record(_dns_facts(query))
 
     def alias(self, name: str, kind: str) -> None:
         if (name, kind) not in self.plan.questions:
@@ -200,7 +222,7 @@ class Session:
         if path != b"/":
             raise PilotStop("http_path_outside_scope")
         self.destination(host, scheme)
-        self.reserve_response(WIRE_LIMIT)
+        self.reserve_response(HEADER_LIMIT + WIRE_LIMIT)
 
     def status(self, status: int) -> None:
         if status in {401, 403, 429, 451}:
@@ -267,16 +289,22 @@ def execute(plan_path: Path, approval_path: Path, output: Path) -> str:
     start = now()
     if not plan.starts_at <= start < plan.expires_at:
         raise ValueError("Execution is outside the approved window.")
+    deadline = Budget.start(min(plan.seconds, (plan.expires_at - start).total_seconds()))
     with directory(output) as parent:
         info = os.fstat(parent)
         if stat.S_IMODE(info.st_mode) != 0o700 or info.st_uid != os.geteuid():
             raise OSError("Pilot output directory must be private.")
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
         with os.fdopen(os.open("pilot.jsonl", flags, 0o600, dir_fd=parent), "w") as stream:
+            journal_bytes = 0
 
             def record(event: dict[str, object]) -> None:
+                nonlocal journal_bytes
                 try:
                     line = json.dumps({"utc": now().isoformat(), **event}, allow_nan=False)
+                    journal_bytes += len(line.encode("utf-8")) + 1
+                    if journal_bytes > 32 * 1024 * 1024:
+                        raise EvidenceWriteError("Pilot evidence limit reached.")
                     stream.write(line + "\n")
                     stream.flush()
                     os.fsync(stream.fileno())
@@ -285,7 +313,7 @@ def execute(plan_path: Path, approval_path: Path, output: Path) -> str:
 
             session = Session(
                 plan,
-                Budget.start(min(plan.seconds, (plan.expires_at - start).total_seconds())),
+                deadline,
                 now,
                 sleep,
                 record,
@@ -296,7 +324,8 @@ def execute(plan_path: Path, approval_path: Path, output: Path) -> str:
                     "revision": plan.revision,
                     "implementation_sha256": plan.implementation_sha256,
                     "approval": approval.authorization_id,
-                    "resolver": plan.resolver.address,
+                    "resolver": plan.resolver.model_dump(mode="json"),
+                    "application_response_reservation_limit": plan.application_response_bytes,
                     "policy": POLICY_VERSION,
                     "psl": PSL_SHA256,
                     "signatures": SIGNATURE_SHA256,
@@ -311,9 +340,17 @@ def execute(plan_path: Path, approval_path: Path, output: Path) -> str:
             token = active.set(session)
             reason = "completed"
             try:
+                session.record(
+                    {
+                        "tool": "T05",
+                        "status": "not_dispatched",
+                        "reason": "live_registry_prohibited",
+                    }
+                )
                 for host in plan.websites:
                     session.website()
                     _observe(session, host)
+                    session.remaining()
             except PilotStop as stop:
                 reason = str(stop)
             except EvidenceWriteError:
@@ -333,16 +370,51 @@ def execute(plan_path: Path, approval_path: Path, output: Path) -> str:
                             "stop": reason,
                             "dns": session.dns_attempts,
                             "connections": session.connection_attempts,
-                            "reserved_response_bytes": session.reserved_response_bytes,
+                            "reserved_application_bytes": session.reserved_application_bytes,
                         }
                     )
     return reason
+
+
+def _dns_facts(query: DNSQueryResult) -> dict[str, object]:
+    records: list[dict[str, object]] = []
+    for record in query.records:
+        payload = record.payload
+        value: dict[str, object] | None = payload.model_dump(mode="json")
+        withheld = []
+        if isinstance(payload, (TXTData, CAAData)):
+            value = None
+            withheld.append("value")
+        elif isinstance(payload, SOAData) and value is not None:
+            del value["rname"]
+            withheld.append("rname")
+        records.append(
+            {
+                "owner": record.owner,
+                "type": record.rrtype.value,
+                "ttl": record.ttl,
+                "value": value,
+                "unknown_for_comparison": withheld,
+            }
+        )
+    return {
+        "dns_observation": str(query.query_id),
+        "name": query.qname,
+        "type": query.qtype.value,
+        "status": query.status.value,
+        "rcode": query.rcode,
+        "resolver": query.resolver.model_dump(mode="json"),
+        "aliases": query.cname_chain,
+        "negative_ttl": query.negative_ttl,
+        "records": records,
+    }
 
 
 def _tls_facts(attempt: TLSAttempt) -> dict[str, object]:
     certificate = attempt.certificate
     return {
         "mode": attempt.mode,
+        "attempt_id": str(attempt.attempt_id),
         "verified": attempt.verification_passed,
         "hostname_valid": attempt.hostname_valid,
         "chain_valid": attempt.chain_valid,
@@ -365,25 +437,17 @@ def _observe(session: Session, host: str) -> None:
     dns = DNSChecker().execute(
         DNSRequest(target=host, resolver=resolver, allow_network=True, timeout=timeout())
     )
-    queries = []
-    if isinstance(dns.data, DNSResult):
-        queries = [
-            {
-                "name": query.qname,
-                "type": query.qtype.value,
-                "status": query.status.value,
-                "rcode": query.rcode,
-                "cname_chain": query.cname_chain,
-                "addresses": [
-                    record.payload.ip
-                    for record in query.records
-                    if isinstance(record.payload, AddressData)
-                ],
-                "record_count": len(query.records),
-            }
-            for query in dns.data.queries
-        ]
-    session.record({"host": host, "tool": "T02", "status": dns.status.value, "queries": queries})
+    session.record(
+        {
+            "host": host,
+            "tool": "T02",
+            "status": dns.status.value,
+            "execution_id": str(dns.execution_id),
+            "queries": [str(query.query_id) for query in dns.data.queries]
+            if isinstance(dns.data, DNSResult)
+            else [],
+        }
+    )
     http = HTTPChecker().execute(
         HTTPRequest(target=host, resolver=resolver, allow_network=True, timeout=timeout())
     )
@@ -392,6 +456,18 @@ def _observe(session: Session, host: str) -> None:
             {
                 "host": host,
                 "tool": "T03",
+                "execution_id": str(http.execution_id),
+                "artifacts": [
+                    {
+                        "artifact_id": str(item.artifact_id),
+                        "sha256": item.sha256,
+                        "probe_id": str(item.probe_id),
+                        "hop_id": str(item.hop_id),
+                        "origin": item.final_origin,
+                        "truncated": item.truncated,
+                    }
+                    for item in http.data.artifacts
+                ],
                 "status": http.status.value,
                 "probes": [
                     {
@@ -401,6 +477,9 @@ def _observe(session: Session, host: str) -> None:
                         "hops": [
                             {
                                 "status": hop.status_code,
+                                "hop_id": str(hop.hop_id),
+                                "origin": hop.origin,
+                                "redirect_target": hop.redirect_target,
                                 "peer": hop.peer.model_dump(mode="json") if hop.peer else None,
                             }
                             for hop in probe.hops
@@ -419,6 +498,7 @@ def _observe(session: Session, host: str) -> None:
         {
             "host": host,
             "tool": "T04",
+            "execution_id": str(tls.execution_id),
             "status": tls.status.value,
             "probes": [
                 {
@@ -442,6 +522,24 @@ def _observe(session: Session, host: str) -> None:
             {
                 "host": host,
                 "tool": "T06",
+                "execution_id": str(technology.execution_id),
+                "source_execution_id": str(http.execution_id),
+                "artifact_assessments": [
+                    item.model_dump(mode="json") for item in technology.data.artifacts
+                ]
+                if technology.data
+                else [],
+                "evidence": [
+                    {
+                        **evidence_reference(technology.execution_id, item).model_dump(mode="json"),
+                        "attribute": item.attribute,
+                        "subject": item.subject,
+                        "support": [str(ref) for ref in item.supporting_evidence_ids],
+                        "signature_id": item.details.get("signature_id"),
+                        "tag_ordinal": item.details.get("tag_ordinal"),
+                    }
+                    for item in technology.evidence
+                ],
                 "status": technology.status.value,
                 "state": technology.data.detection_state if technology.data else None,
                 "findings": [
@@ -449,10 +547,22 @@ def _observe(session: Session, host: str) -> None:
                         "technology_id": finding.technology_id,
                         "origin": finding.origin,
                         "confidence": finding.confidence,
+                        "evidence_id": str(finding.evidence_id),
+                        "versions": finding.versions,
                     }
                     for finding in technology.data.findings
                 ]
                 if technology.data
                 else [],
+            }
+        )
+    else:
+        session.record(
+            {
+                "host": host,
+                "tool": "T06",
+                "status": "not_dispatched",
+                "reason": "capture_unavailable",
+                "comparison": "unknown",
             }
         )
