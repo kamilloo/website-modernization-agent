@@ -32,9 +32,9 @@ Actual destination/redirect safety remains critical and mandatory at M04+. T01 v
 | ID | Status / gate | Work |
 |---|---|---|
 | CR-M03-005 | Closed measured M07 scope | PSL subprocess benchmark. |
-| CR-M03-006 | Open M08 | Controlled PSL freshness/update procedure, pinned provenance and regression tests; no runtime downloads. |
+| CR-M03-006 | Closed scoped M08 maintenance review; periodic review mandatory | Controlled PSL freshness/update procedure, pinned provenance and regression tests; no runtime downloads. |
 | CR-M04-007 | Documented limitation | Plain DNS lacks cryptographic authentication/encryption and DNSSEC validation. |
-| CR-M04-008 | Open M08 | Controlled special-purpose IP policy maintenance and regression verification before V0.1. |
+| CR-M04-008 | Closed scoped M08 maintenance review; periodic review mandatory | Controlled special-purpose IP policy maintenance and regression verification before V0.1. |
 | CR-M04-009 | Closed within M05 scope | Actual HTTP/TLS transport path verified with synthetic I/O; M06 registry gate remains. |
 
 Cross-platform testing remains non-blocking before wider distribution (Linux tested).
@@ -47,9 +47,9 @@ CR-M04-009 closed on 2026-12-11 within verified M05 production transport-path sc
 | ID | Status / gate | Work |
 |---|---|---|
 | CR-M03-005 | Closed measured M07 scope | Benchmark PSL subprocess overhead. |
-| CR-M03-006 | Open M08 | Controlled PSL freshness/update procedure; pinned provenance and offline regression tests. |
+| CR-M03-006 | Closed scoped M08 maintenance review; periodic review mandatory | Controlled PSL freshness/update procedure; pinned provenance and offline regression tests. |
 | CR-M04-007 | Documented | Plain DNS lacks cryptographic authentication/encryption and DNSSEC validation. |
-| CR-M04-008 | Open M08 | Controlled special-purpose IP policy maintenance. |
+| CR-M04-008 | Closed scoped M08 maintenance review; periodic review mandatory | Controlled special-purpose IP policy maintenance. |
 | CR-M04-009 | Closed within M05 scope | Actual transport path verified with synthetic I/O; no universal SSRF guarantee. M06 registry-specific policy remains mandatory. |
 | CR-M05-005 | Accepted design; M06 constraint | Server and X-Powered-By values redacted; presence only. T06 must not infer product/version from redaction or compensate with uncontrolled requests. Curated vocabulary requires later privacy review. |
 | CR-M05-009 | Documented / future improvement | Identity-only HTTP capture; bounded incremental decompression requires separate review. |
@@ -79,8 +79,8 @@ M07 accepted and merged on 2026-12-13 within verified offline/synthetic technica
 | CR-M07-004 | Closed: pinned manifest/policy, T05 result, monotonic reservation history, balances, response/cooldown and totals reconciled in replay. |
 | CR-M07-005 | Closed within current contracts: compact per-tool evidence counts, original hashed artifacts, bounded qualification fallback; structural fixtures 5533/394862/85690 bytes audit/qualification/candidate under 524288 each. Maintain boundary tests as contracts evolve. |
 | CR-M07-006 | Closed: incomplete executed slots and retained versus unavailable observations distinguished. |
-| CR-M07-007 | Accepted with M08 residual robustness refinement: candidate construction remains outside explicit pure-processing recovery boundary. Fault-inject and implement bounded recovery where representable without network replay; actual persistence failure remains fatal. |
-| CR-M07-008 | Accepted benchmark limitation: six unique hosts in duplicate-heavy 10/100 seed corpus; broader unique-host performance evaluation M08. |
+| CR-M07-007 | Closed scoped M08 candidate recovery; actual persistence failure remains fatal. |
+| CR-M07-008 | Closed scoped M08 10/30/100 unique-host synthetic benchmark; no live performance claim. |
 | CR-M07-009 | Deferred M08 independent holdout; developer-authored synthetic corpus not real-world accuracy. |
 | CR-M07-010 | Resolved: historical 745/748 and corrected 772 test/wheel records separated. |
 | CR-M07-011 | Accepted limitation: local hashes validate internal integrity, not authenticity against complete run replacement; no signing infrastructure. |
@@ -95,3 +95,26 @@ Preserve CR-M03-006 (M08 controlled PSL updates), CR-M04-007 (plain DNS), CR-M04
 
 ## M08 readiness gates
 [Release readiness](specifications/v0.1-release-readiness.md) retains all prior limitations and scoped closures. Independent datasets, current maintenance evidence, permitted live verification and distribution rights pending. Separate human release approval mandatory.
+## M08 scoped acceptance
+M08 offline engineering accepted and merged 2026-12-14 within verified offline/synthetic scope. Full M08 validation remains OPEN. D02/D03 independent holdouts, D06 separately authorized actual live verification, D07 paired manual comparison, distribution rights/project license and final release review remain pending. CR-M06-008 OPEN: NASK manifest unverified, production quota mapping empty, no pilot T05 dispatch. No live execution, registry enablement, release, tag, publication or visibility change authorized.
+[Acceptance](evaluation/m08-offline-acceptance.md).
+## Final review dispositions
+| Finding | Disposition |
+|---|---|
+| CR-M08-001 | Accepted: verified artifact-derived T06 and discovery replay predictions; exact source/policy pins and evidence, external predictions explicitly unverified. Trustworthy evidence custody required. |
+| CR-M08-002 | Accepted: unresolved labels, missing predictions, explicit denominators, minimum evaluable cases and five qualification classes. |
+| CR-M08-003 | Accepted: pilot plan 1.1 DNS/HTTP application response reservations, not total wire bytes; TLS/OS buffering limitations. |
+| CR-M08-004 | Accepted synthetic scope: per-I/O timeout clamps, nonextending authorization deadline and post-I/O checks; already dispatched I/O/OS scheduling limitations. |
+| CR-M08-005 | Accepted: bounded private pilot evidence, withheld values unknown, T05 explicitly not dispatched. Actual comparison pending. |
+| CR-M08-006 | Accepted: offline exact-hash maintenance reproduction utility and retain decisions; source acquisition and reproduction implementer-reported, not independently rerun. |
+| CR-M08-007 | Addressed; refreshed authoritative advisory review and distribution rights mandatory before release. Zero reported matches for 40 versions is not proof of vulnerability-free dependencies. |
+| CR-M08-008 | Accepted limitation: local approval file matching is not external authorization authentication; written permission and trustworthy custody required. |
+| CR-M08-009 | Accepted restricted root-only GET/redirect scope. |
+| CR-M08-010 | Accepted limitation: human label independence, family and near-duplicate review mandatory. |
+| CR-M08-011 | Accepted: discovery 1.2/rules 1.1; historical 1.0/1.1 rejected, pinned historical offline readers documented. |
+| CR-M03-006 | CLOSED scoped maintenance review/procedure and retain decision; 108 additions/26 removals reported, .pl unchanged; older snapshot can affect other suffix identities. Periodic review mandatory. |
+| CR-M04-008 | CLOSED scoped IANA comparison/procedure and retained conservative policy; 51 prefix rows, first/last boundary checks not exhaustive. Periodic review mandatory. |
+| CR-M07-007 | CLOSED scoped candidate construction retry/bounded recovery and publication reconciliation without network replay; actual persistence failure/cancellation fatal. |
+| CR-M07-008 | CLOSED broader synthetic benchmark: 10/30/100 unique hosts, three trials each, medians 6.289/18.669/62.367s, 60/180/600 T01/PSL launches; all audits partial, simulated pacing, not live performance. |
+
+Preserve CR-M03-005 measured six-host closure; CR-M04-007 plain DNS and scoped CR-M04-009; CR-M05-005 redaction, 009 identity-only, 010 trust limitations; CR-M05-011 OPEN actual permitted live verification. CR-M06-007 provenance, CR-M06-008 OPEN operational blocker, CR-M06-009 scoped run-local closure, 010 .pl-only, 011 independent T06 evaluation OPEN, 012 cross-platform OPEN, 013 comparative detector limitation. Preserve CR-M07-001–006/010 closures, 009 independent qualification holdout OPEN, 011 integrity not authenticity, 012 run-local/Linux limitations. No automatic waiver of any pending gate.

@@ -1,6 +1,6 @@
 # M08 implementation evidence
 
-**Draft for independent review. V0.1 release is blocked.**
+**Offline engineering accepted 2026-12-14. Full M08 validation and V0.1 release remain blocked.**
 
 Specification base `ec7f2a6b8f7f4f30559fdac5f9c900c6d58f379d`. Accepted M07 main baseline `86b61c2cd594805434d2acb302fc771f687fa41e`. Accepted M07 PR head `e805f8e267cd2a83338dd397dc74bea4952e452c`. Review the recorded acceptance and scope for each prerequisite milestone. [M02](m02-acceptance.md) · [M03](m03-acceptance.md) · [M04](m04-acceptance.md) · [M05](m05-acceptance.md) · [M06](m06-acceptance.md) · [M07](m07-acceptance.md)
 
@@ -41,9 +41,9 @@ Default website and batch budgets were 180 seconds and 1,800 seconds on the synt
 | Finding | M08 disposition |
 |---|---|
 | CR-M03-005 | Retain closure for the accepted six-host benchmark. |
-| CR-M03-006 | Package retained after authoritative comparison. Maintenance review evidence prepared, pending acceptance. |
+| CR-M03-006 | Closed scoped maintenance comparison/procedure; package retained. Periodic review mandatory. |
 | CR-M04-007 | Plain configured DNS limitation remains. |
-| CR-M04-008 | Policy retained after authoritative comparison. Maintenance review evidence prepared, pending acceptance. |
+| CR-M04-008 | Closed scoped maintenance comparison/procedure; conservative policy retained. Periodic review mandatory. |
 | CR-M04-009 | Preserve scoped M05 synthetic actual-transport closure. |
 | CR-M05-005 / 009 / 010 | Header redaction, identity-only capture and configured-chain/hostname validation limitations remain. |
 | CR-M05-011 | Open. Pilot dry-run and synthetic checks only. |
@@ -55,8 +55,8 @@ Default website and batch budgets were 180 seconds and 1,800 seconds on the synt
 | CR-M06-012 | Open. Linux CPython 3.12 only tested. |
 | CR-M06-013 | Comparative detector limitation remains. |
 | CR-M07-001–006 / 010 | Preserve the scoped accepted closures. |
-| CR-M07-007 | Candidate retry, bounded preparation and reconciliation implemented. Independent disposition pending. |
-| CR-M07-008 | Broader unique-host measurements prepared. Independent disposition pending. |
+| CR-M07-007 | Closed scoped candidate construction recovery and reconciliation. |
+| CR-M07-008 | Closed scoped broader synthetic benchmark. |
 | CR-M07-009 | Open. Qualification holdout blocked. |
 | CR-M07-011 | Local integrity and authenticity limitation remains. |
 | CR-M07-012 | Run-local and Linux platform limitations remain. |
@@ -72,11 +72,14 @@ Sources, extracted prefix results, hashes and rationale are in the [maintenance 
 | CR-M08-003 | Pilot plan 1.1 caps DNS and HTTP application response reservations. TLS and total wire traffic are outside that reservation. |
 | CR-M08-004 | Per-I/O timeout clamps, post-I/O authorization checks and monotonic deadline shortening. Already-dispatched I/O and OS scheduling limits are documented. |
 | CR-M08-005 | Added bounded private DNS values, DNS/proof/peer linkage, scoped redirect facts and T06 supporting evidence, with withheld fields marked unknown. The journal explicitly records T05 as not dispatched. |
-| CR-M08-006 | Offline source hash, ICANN rule/identity and IANA prefix comparison reproduces the evidence. Retain decisions pending independent acceptance. |
+| CR-M08-006 | Offline source hash, ICANN rule/identity and IANA prefix comparison reproduces the evidence. Retain decisions accepted within documented maintenance scope. |
 | CR-M08-007 | OSV and GitHub reviewed advisory results added. Broader before-release advisory and distribution-rights review remains mandatory. |
 | CR-M08-008 | Approval matching checks exact local plan binding. Independent written approval and trustworthy custody remain operator responsibilities. |
 | CR-M08-009 | HTTP/HTTPS GET and redirects stay within the approved root-only scope. |
 | CR-M08-010 | Reviewer still adjudicates label independence, families and near-duplicate leakage. |
 | CR-M08-011 | Strict historical discovery schema rejection and pinned historical replay instructions preserved. |
 
-All corrections await independent acceptance. D02, D03, D06 and D07 and rights/licensing remain blocked. The existing synthetic benchmark is retained. The corrected evaluation and pilot paths do not change discovery's measured processing or worker counts.
+All corrections accepted within scoped offline engineering; release-specific obligations retained. D02, D03, D06 and D07 and rights/licensing remain blocked. The existing synthetic benchmark is retained. The corrected evaluation and pilot paths do not change discovery's measured processing or worker counts.
+## Final acceptance
+M08 offline engineering accepted and merged 2026-12-14 within verified offline/synthetic scope. Full M08 validation remains OPEN. D02/D03 independent holdouts, D06 separately authorized actual live verification, D07 paired manual comparison, distribution rights/project license and final release review remain pending. CR-M06-008 OPEN: NASK manifest unverified, production quota mapping empty, no pilot T05 dispatch. No live execution, registry enablement, release, tag, publication or visibility change authorized.
+[Acceptance](m08-offline-acceptance.md). Exact HEAD d543f90fc387e9f3d56ddb8bf254186d090087f1; merge 427a460acf737c9aa61fc40da3bbc70d191976c1. 841 tests, 376.47s, 6050/6453 statements. No independent holdout or live execution.

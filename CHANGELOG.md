@@ -63,3 +63,7 @@
 
 ## M08 preparation — 2026-12-14
 - Prepared validation/readiness milestone, independent evaluation protocol, controlled live policy, security maintenance, candidate recovery/compatibility, release gates and Codex task. No implementation, measured results, live access or release.
+## M08 offline engineering accepted — 2026-12-14
+- PR #7 merged at 427a460, accepted head d543f90; 841 tests and 94% statement coverage in final CI.
+- Discovery schema 1.2 candidate recovery, verified evaluation infrastructure, pilot plan 1.1 offline harness, maintenance procedures and synthetic performance accepted. CR-M03-006, CR-M04-008, CR-M07-007 and CR-M07-008 closed within recorded scopes.
+- Full M08 validation OPEN. D02/D03/D06/D07, licensing/rights and release review pending. CR-M06-008 remains open, registry access disabled. No live execution, release or M09 implementation.

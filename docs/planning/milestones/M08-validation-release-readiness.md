@@ -1,5 +1,5 @@
 # M08 — V0.1 validation and release readiness
-Prepared 2026-12-14; implementation and evaluation pending. Baseline M01–M07 accepted within recorded scopes; [M07 acceptance](../../evaluation/m07-acceptance.md). Track A, Poland-only market, deterministic UC-001. No release or live registry enablement authorized. M08 is readiness work, not authorization to publish or operate unrestricted.
+OFFLINE ENGINEERING ACCEPTED 2026-12-14; full validation OPEN. Baseline M01–M07 accepted within recorded scopes; [M07 acceptance](../../evaluation/m07-acceptance.md). Track A, Poland-only market, deterministic UC-001. No release or live registry enablement authorized. M08 is readiness work, not authorization to publish or operate unrestricted.
 ## Deliverables
 1. Freeze accepted baseline, trace FR-001–016/NFR-001–013 and existing test scenarios; independent evaluation protocol and datasets.
 2. CR-M03-006 controlled PSL maintenance and CR-M04-008 special-purpose address policy maintenance.
@@ -45,14 +45,18 @@ Read [evaluation protocol](../../evaluation/m08-independent-evaluation.md), [liv
 | M08-T31 | Release candidate identity, artifact manifest, reproducible inputs, rollback instructions |
 | M08-T32 | No tag/publish/deploy/registry enablement in task; explicit independent release decision |
 ## Acceptance (all initially unchecked)
-- [ ] Baseline and complete traceability, regression and installed-wheel checks pass.
+- [x] Baseline and complete traceability, regression and installed-wheel checks pass.
 - [ ] Independently labelled T06 and qualification holdouts frozen and evaluated; gaps and discrepancies reviewed.
 - [ ] Core factual/coverage metrics, manual comparison and broader benchmark reported honestly.
-- [ ] PSL maintenance reviewed and tested; CR-M03-006 disposition supported.
-- [ ] IP policy maintenance reviewed and tested; CR-M04-008 disposition supported.
-- [ ] Candidate recovery and replay verified; CR-M07-007 residual disposition supported.
-- [ ] Compatibility and supported platform policy verified.
-- [ ] Live verification protocol tested offline; actual permitted live evidence reviewed or explicit blocked status retained; CR-M05-011 cannot close without actual evidence.
+- [x] PSL maintenance reviewed and tested; CR-M03-006 disposition supported.
+- [x] IP policy maintenance reviewed and tested; CR-M04-008 disposition supported.
+- [x] Candidate recovery and replay verified; CR-M07-007 residual disposition supported.
+- [x] Compatibility and supported platform policy verified.
+- [x] Live verification protocol tested offline; blocked actual execution explicitly recorded.
+- [ ] Actual permitted live verification and independent review; CR-M05-011 remains OPEN.
 - [ ] Dependency/security/license/privacy and release candidate evidence reviewed; unresolved mandatory gates block release recommendation.
-- [ ] Independent human technical acceptance at exact revision; separate release authorization still required.
+- [x] Independent human technical acceptance at exact revision; separate release authorization still required.
 M08 may deliver offline readiness while live/rights/holdout gates remain open; do not mark full validation complete if mandatory evidence absent. Do not waive gates silently. No calendar or effort commitment. Preserve all earlier scope limitations and closed-scope findings.
+## Scoped acceptance
+M08 offline engineering accepted and merged 2026-12-14 within verified offline/synthetic scope. Full M08 validation remains OPEN. D02/D03 independent holdouts, D06 separately authorized actual live verification, D07 paired manual comparison, distribution rights/project license and final release review remain pending. CR-M06-008 OPEN: NASK manifest unverified, production quota mapping empty, no pilot T05 dispatch. No live execution, registry enablement, release, tag, publication or visibility change authorized.
+[Acceptance record](../../evaluation/m08-offline-acceptance.md). Seven of ten original gates met within offline scope (live protocol only); actual live verification now tracked separately. Independent holdout, factual/manual evaluation and distribution-rights/release readiness gates remain unchecked. 841 tests, 94% statements exact-head CI. All eleven dispositions and four scoped closures in acceptance record.

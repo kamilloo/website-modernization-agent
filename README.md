@@ -3,7 +3,7 @@ Website Modernization Intelligence Platform
 
 Evidence-based decision support for Polish SME website modernization. The system investigates; the consultant recommends; the owner decides.
 
-**Status** — M01–M07 technically complete; M07 accepted and merged 2026-12-13 within verified offline/synthetic scope. M08 validation and release readiness next; live NASK access blocked (CR-M06-008). [M02](docs/evaluation/m02-acceptance.md) · [M03](docs/evaluation/m03-acceptance.md) · [M04](docs/evaluation/m04-acceptance.md) · [M05](docs/evaluation/m05-acceptance.md) · [M06](docs/evaluation/m06-acceptance.md) · [M07 acceptance](docs/evaluation/m07-acceptance.md).
+**Status** — M01–M07 technically complete; M08 offline engineering accepted and merged 2026-12-14. Full M08 validation and V0.1 release remain open; live NASK access blocked (CR-M06-008). [M07 acceptance](docs/evaluation/m07-acceptance.md) · [M08 offline acceptance](docs/evaluation/m08-offline-acceptance.md).
 
 ## Documentation
 - [Project baseline](docs/baseline/project-baseline-v0.1.md)
@@ -95,7 +95,7 @@ Without `--output`, stdout contains the full ToolResult JSON, including the orig
 The CLI uses policy and configuration version `1.0` with a ten-second validation budget. Validation runs without DNS, HTTP, TLS, registration or AI calls. A syntactically valid hostname can resolve to a nonpublic or changing address. Any future network tool must independently check the actual destination and each redirect.
 
 [T01 milestone](docs/planning/milestones/M03-domain-validator.md) · [T01 detailed specification](docs/specifications/tools/T01-domain-validator.md) · [Implementation and test traceability](docs/evaluation/m03-implementation.md).
-CR-M03-005 closed within measured M07 scope; CR-M03-006 remains open M08.
+CR-M03-005 closed measured M07 scope; CR-M03-006 closed scoped M08 maintenance review. Periodic maintenance mandatory.
 
 ## DNS inventory — M04
 
@@ -164,5 +164,5 @@ Use a new or empty operator-owned output directory. Reports are private and may 
 [CLI and exit codes](docs/specifications/cli-specification.md) · [UC-001 workflow](docs/specifications/workflows/UC-001-sequential-candidate-discovery.md) · [Evaluation and review status](docs/evaluation/m07-implementation.md).
 M07 accepted and merged on 2026-12-13 within verified offline/synthetic technical scope. CR-M03-005 closed within measured six-host duplicate-heavy synthetic benchmark scope; retain the PSL worker and integrity checks. CR-M06-009 closed within verified single-run registry coordination scope; no cross-process/daily enforcement guarantee. CR-M06-008 remains OPEN: NASK access=unverified, production quota mapping empty, blocked before DNS. No live authorization or V0.1 release.
 
-## Next technical milestone — M08
-Prepared validation and release readiness: [milestone](docs/planning/milestones/M08-validation-release-readiness.md), [evaluation protocol](docs/evaluation/m08-independent-evaluation.md), [Codex task](docs/tasks/M08-codex-task.md). Implementation pending; no live pilot, NASK enablement or release authorized.
+## M08 — offline engineering accepted; validation open
+Prepared validation and release readiness: [milestone](docs/planning/milestones/M08-validation-release-readiness.md), [evaluation protocol](docs/evaluation/m08-independent-evaluation.md), [Codex task](docs/tasks/M08-codex-task.md). Offline implementation accepted; independent evaluation, actual permitted pilot, rights and release decisions pending. No live pilot, NASK enablement or release authorized.
