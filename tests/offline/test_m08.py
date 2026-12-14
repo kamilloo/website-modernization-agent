@@ -53,10 +53,17 @@ def test_t14_t15_t17_candidate_publication(tmp_path, monkeypatch, fault):
     resolver = Resolver()
     fake_resolvers(monkeypatch, resolver)
     ca, trusted, _ = certificate_fixture(tmp_path, hostname=HOST)
-    wires = [Wire(page()), Wire(connect_error=ConnectionRefusedError()), Wire(context=trusted)]
+    wires = [
+        Wire(page()),
+        Wire(connect_error=ConnectionRefusedError()),
+        Wire(context=trusted),
+        Wire(page(status=503)),
+        Wire(connect_error=ConnectionRefusedError()),
+        Wire(connect_error=ConnectionRefusedError()),
+    ]
     with Boundary(wires, ca) as boundary:
         batch = workflow.discover(
-            source(tmp_path, [HOST], [HOST, "https://127.0.0.1"]),
+            source(tmp_path, [HOST], [HOST, "other.example.pl"]),
             tmp_path / "out",
             ONLINE_FIXTURE,
         )
@@ -65,8 +72,8 @@ def test_t14_t15_t17_candidate_publication(tmp_path, monkeypatch, fault):
     report = audit(tmp_path, batch)
     again = replay(tmp_path / "out" / str(batch.run_id), report.audit_id)
     assert again.status == "CANDIDATE"
-    assert (batch.unique_valid, batch.candidate_numerator, batch.candidate_rate) == (1, 1, 1)
-    assert batch.outcomes["INVALID_TARGET"] == 1
+    assert (batch.unique_valid, batch.candidate_numerator, batch.candidate_rate) == (2, 1, 0.5)
+    assert audit(tmp_path, batch, 1).slots[2].state == "executed"
     assert index(tmp_path, batch)[1].audit_id == report.audit_id
     failed = int(fault != "transient")
     assert batch.candidate_publication_failed == failed
@@ -382,3 +389,93 @@ def test_t25_approval_revision_and_evidence_permissions(tmp_path, monkeypatch):
     assert finished["dns"] == finished["connections"] == 0
     with pytest.raises(FileExistsError):
         pilot.execute(plan, "b" * 64, approval, tmp_path)
+
+
+def test_t03_t07_frozen_private_bundle(tmp_path):
+    from hashlib import sha256
+
+    from website_modernization.evaluation import assess
+
+    tmp_path.chmod(0o700)
+    now = datetime.now(UTC).isoformat()
+
+    def write(name, raw):
+        path = tmp_path / name
+        path.write_bytes(raw)
+        path.chmod(0o600)
+        return {"name": name, "bytes": len(raw), "sha256": sha256(raw).hexdigest()}
+
+    inputs = []
+    predictions = {}
+    label = write(
+        "label",
+        json.dumps(
+            {
+                "reference": "synthetic",
+                "rationale": "Synthetic metric plumbing fixture",
+                "facts": {},
+                "unobservable": [],
+                "eligible": [],
+                "technology": [],
+                "technology_unobservable": [],
+                "qualification": None,
+            }
+        ).encode(),
+    )
+    for i in range(40):
+        artifact = write(f"input-{i}", f"synthetic {i}".encode())
+        case_id = f"synthetic-{i}"
+        inputs.append(
+            {
+                "case_id": case_id,
+                "stratum": "synthetic",
+                "source_family": "fixture",
+                "rights_ref": "fixture",
+                "captured_at": now,
+                "input": artifact,
+                "label": label,
+            }
+        )
+        predictions[case_id] = {
+            "input_sha256": artifact["sha256"],
+            "facts": {},
+            "completed": [],
+            "technology": [],
+            "qualification": None,
+            "decisive": 0,
+            "referenced": 0,
+            "unknown": 0,
+        }
+    manifest = write(
+        "manifest.json",
+        json.dumps(
+            {
+                "dataset": "M08-D02",
+                "version": "fixture",
+                "frozen_at": now,
+                "reviewer": "fixture",
+                "policy_pins": "b" * 64,
+                "regression_input_hashes": ["c" * 64],
+                "regression_families": ["development"],
+                "cases": inputs,
+            }
+        ).encode(),
+    )
+    write(
+        "predictions.json",
+        json.dumps(
+            {
+                "manifest_sha256": manifest["sha256"],
+                "policy_pins": "b" * 64,
+                "cases": predictions,
+            }
+        ).encode(),
+    )
+    result = assess(tmp_path, manifest["sha256"])
+    assert result["case_count"] == 40
+    assert result["facts_micro"]["accuracy"] is None
+    with pytest.raises(ValueError, match="freeze digest"):
+        assess(tmp_path, "e" * 64)
+    write("input-39", b"modified")
+    with pytest.raises(ValueError, match="integrity"):
+        assess(tmp_path, manifest["sha256"])

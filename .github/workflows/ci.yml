@@ -90,4 +90,4 @@ jobs:
           wheel-env/bin/python "$GITHUB_WORKSPACE/tests/offline/m06_smoke.py"
           wheel-env/bin/wma discover --help
           wheel-env/bin/python "$GITHUB_WORKSPACE/tests/offline/discover_smoke.py"
-          wheel-env/bin/wma verify-plan --plan ../docs/evaluation/m08-templates/pilot-synthetic.json
+          wheel-env/bin/wma verify-plan --plan "$GITHUB_WORKSPACE/docs/evaluation/m08-templates/pilot-synthetic.json"

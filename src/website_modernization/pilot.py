@@ -19,11 +19,11 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 from .discovery.qualification import RULES_SHA256
 from .discovery.store import directory
 from .models._json import strict_json
-from .models.dns import DNSRequest, DNSResult, RecordType, query_plan
+from .models.dns import AddressData, DNSRequest, DNSResult, RecordType, query_plan
 from .models.http import HTTPRequest, HTTPResult
 from .models.signatures import SIGNATURE_SHA256
 from .models.technology import TechnologyRequest
-from .models.tls import TLSRequest, TLSResult
+from .models.tls import TLSAttempt, TLSRequest, TLSResult
 from .models.tool import ToolRequest, ToolStatus
 from .models.web import web_hosts
 from .network.budget import Budget
@@ -337,6 +337,23 @@ def execute(plan: Plan, plan_hash: str, approval: Approval, output: Path) -> str
     return reason
 
 
+def _tls_facts(attempt: TLSAttempt) -> dict[str, object]:
+    certificate = attempt.certificate
+    return {
+        "mode": attempt.mode,
+        "verified": attempt.verification_passed,
+        "hostname_valid": attempt.hostname_valid,
+        "chain_valid": attempt.chain_valid,
+        "verify_reason": attempt.verify_reason,
+        "certificate_sha256": certificate.sha256 if certificate else None,
+        "certificate_expiry": certificate.not_after.isoformat()
+        if certificate is not None and certificate.not_after is not None
+        else None,
+        "peer": attempt.peer.model_dump(mode="json") if attempt.peer else None,
+        "error": attempt.error.code if attempt.error else None,
+    }
+
+
 def _observe(session: Session, host: str) -> None:
     resolver = session.plan.resolver
 
@@ -349,7 +366,19 @@ def _observe(session: Session, host: str) -> None:
     queries = []
     if isinstance(dns.data, DNSResult):
         queries = [
-            {"name": query.qname, "type": query.qtype.value, "status": query.status.value}
+            {
+                "name": query.qname,
+                "type": query.qtype.value,
+                "status": query.status.value,
+                "rcode": query.rcode,
+                "cname_chain": query.cname_chain,
+                "addresses": [
+                    record.payload.ip
+                    for record in query.records
+                    if isinstance(record.payload, AddressData)
+                ],
+                "record_count": len(query.records),
+            }
             for query in dns.data.queries
         ]
     session.record({"host": host, "tool": "T02", "status": dns.status.value, "queries": queries})
@@ -366,6 +395,7 @@ def _observe(session: Session, host: str) -> None:
                     {
                         "origin": probe.initial_origin,
                         "status": probe.status.value,
+                        "redirect": probe.redirect_outcome,
                         "hops": [
                             {
                                 "status": hop.status_code,
@@ -388,9 +418,39 @@ def _observe(session: Session, host: str) -> None:
             "host": host,
             "tool": "T04",
             "status": tls.status.value,
-            "probe_count": len(tls.data.probes) if isinstance(tls.data, TLSResult) else 0,
+            "probes": [
+                {
+                    "host": probe.hostname,
+                    "status": probe.status.value,
+                    "attempts": [
+                        _tls_facts(attempt)
+                        for attempt in (probe.verified_attempt, probe.diagnostic_attempt)
+                        if attempt is not None
+                    ],
+                }
+                for probe in tls.data.probes
+            ]
+            if isinstance(tls.data, TLSResult)
+            else [],
         }
     )
     if isinstance(http.data, HTTPResult) and http.data.artifacts:
         technology = TechnologyDetector().execute(TechnologyRequest(source=http, timeout=timeout()))
-        session.record({"host": host, "tool": "T06", "status": technology.status.value})
+        session.record(
+            {
+                "host": host,
+                "tool": "T06",
+                "status": technology.status.value,
+                "state": technology.data.detection_state if technology.data else None,
+                "findings": [
+                    {
+                        "technology_id": finding.technology_id,
+                        "origin": finding.origin,
+                        "confidence": finding.confidence,
+                    }
+                    for finding in technology.data.findings
+                ]
+                if technology.data
+                else [],
+            }
+        )

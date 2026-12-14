@@ -249,6 +249,26 @@ def score(
             "recall": _ratio(count["tp"], count["tp"] + count["fn"]),
         }
 
+    def macro(key: Literal["precision", "recall"]) -> float | None:
+        numerator = [
+            value
+            for count in technologies.values()
+            if isinstance(value := technology(count)[key], float)
+        ]
+        return sum(numerator) / len(numerator) if numerator else None
+
+    qualification_metrics = {
+        label: {
+            "precision": _ratio(
+                confusion[label][label], sum(row[label] for row in confusion.values())
+            ),
+            "recall": _ratio(confusion[label][label], sum(confusion[label].values())),
+        }
+        for label in OUTCOMES
+    }
+    for discrepancy in discrepancies:
+        discrepancy.update(category=None, severity=None, disposition="pending_review")
+
     return {
         "dataset": dataset,
         "case_count": len(rows),
@@ -256,7 +276,13 @@ def score(
         "facts_micro": factual(sum(facts.values(), Counter())),
         "technology": {key: technology(count) for key, count in technologies.items()},
         "technology_micro": technology(sum(technologies.values(), Counter())),
+        "technology_macro": {"precision": macro("precision"), "recall": macro("recall")},
         "qualification_expected_by_predicted": confusion,
+        "qualification_metrics": qualification_metrics,
+        "qualification_agreement": _ratio(
+            sum(confusion[label][label] for label in OUTCOMES),
+            sum(sum(row.values()) for row in confusion.values()),
+        ),
         "evidence": {
             **evidence,
             "completeness": _ratio(evidence["referenced"], evidence["decisive"]),
