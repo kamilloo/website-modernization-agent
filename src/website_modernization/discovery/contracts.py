@@ -73,9 +73,12 @@ type FileKind = Literal[
 ]
 
 
+DISCOVERY_SCHEMA: Literal["1.2"] = "1.2"
+
+
 class Record(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid", allow_inf_nan=False)
-    schema_version: Literal["1.1"] = "1.1"
+    schema_version: Literal["1.2"] = DISCOVERY_SCHEMA
 
 
 class RunSettings(Record):
@@ -301,7 +304,10 @@ class Qualification(Record):
         return self
 
 
+type CandidateFailure = Literal["candidate_construction_failed", "candidate_size_limit"]
 type ProcessingIssue = Literal[
+    "candidate_construction_failed",
+    "candidate_size_limit",
     "qualification_failed",
     "qualification_size_limit",
     "evidence_index_failed",
@@ -342,6 +348,7 @@ class AuditReport(Record):
     missing_prerequisites: tuple[str, ...]
     incomplete_assessments: tuple[str, ...]
     processing_issues: tuple[ProcessingIssue, ...] = ()
+    candidate_publication: Literal["not_applicable", "published", "failed"] = "not_applicable"
 
     @model_validator(mode="after")
     def check_audit(self) -> Self:
@@ -368,6 +375,8 @@ class AuditReport(Record):
             or self.evidence_counts.keys()
             != {item.tool_id for item in self.slots if item.state == "executed"}
             or len(set(self.processing_issues)) != len(self.processing_issues)
+            or sum(issue.startswith("candidate_") for issue in self.processing_issues)
+            != int(self.candidate_publication == "failed")
         ):
             raise ValueError("Inconsistent audit.")
         return self
@@ -520,6 +529,7 @@ class GroupReport(Record):
     unique_valid: Count
     outcomes: dict[Outcome, Count]
     candidates: tuple[ArtifactRef, ...]
+    candidate_publication_failed: Count
 
     @model_validator(mode="after")
     def reconcile(self) -> Self:
@@ -528,7 +538,8 @@ class GroupReport(Record):
             or set(self.outcomes) != set(OUTCOMES)
             or sum(self.outcomes.values()) != len(set(self.audit_ids))
             or len(set(self.audit_ids)) != len(self.audit_ids)
-            or len(self.candidates) != self.outcomes["CANDIDATE"]
+            or len(self.candidates) + self.candidate_publication_failed
+            != self.outcomes["CANDIDATE"]
             or self.unique_valid > len(self.audit_ids)
         ):
             raise ValueError("Group counts do not reconcile.")
@@ -548,6 +559,7 @@ class BatchReport(Record):
     audits: tuple[ArtifactRef, ...]
     qualifications: tuple[ArtifactRef, ...]
     candidates: tuple[ArtifactRef, ...]
+    candidate_publication_failed: Count
     review_queue: tuple[ArtifactRef, ...]
     input_records: Count
     accepted: Count
@@ -602,7 +614,7 @@ class BatchReport(Record):
             or sum(self.outcomes.values()) != len(ids)
             or self.invalid != self.outcomes["INVALID_TARGET"]
             or len(self.review_queue) != self.outcomes["REQUIRES_REVIEW"]
-            or self.candidate_numerator != len(self.candidates)
+            or self.candidate_numerator != len(self.candidates) + self.candidate_publication_failed
             or self.candidate_numerator != self.outcomes["CANDIDATE"]
             or self.candidate_denominator != self.unique_valid
             or self.candidate_rate

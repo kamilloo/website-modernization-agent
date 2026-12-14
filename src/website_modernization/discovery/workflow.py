@@ -47,6 +47,7 @@ from .contracts import (
     ArtifactRef,
     AuditReport,
     BatchReport,
+    CandidateFailure,
     CandidateReport,
     GroupReport,
     Occurrence,
@@ -73,7 +74,7 @@ from .observations import (
 )
 from .qualification import RULES_SHA256, RuleConfig, evaluate, incomplete_qualification, load_rules
 from .quota import RegistryCoordinator
-from .store import Store, serialize
+from .store import Store, reference, serialize
 
 
 @dataclass(frozen=True)
@@ -145,7 +146,7 @@ def _terminal_problem(slot: ToolSlot) -> bool:
     )
 
 
-def candidate_report(
+def expected_candidate(
     audit: AuditReport, qualification: Qualification, candidate_id: UUID
 ) -> CandidateReport:
     if qualification.status != "CANDIDATE" or audit.hostname is None:
@@ -171,6 +172,12 @@ def candidate_report(
         ),
         limitations=qualification.limitations,
     )
+
+
+def candidate_report(
+    audit: AuditReport, qualification: Qualification, candidate_id: UUID
+) -> CandidateReport:
+    return expected_candidate(audit, qualification, candidate_id)
 
 
 def build_audit(fields: dict[str, object]) -> AuditReport:
@@ -452,7 +459,8 @@ class Discovery:
         except Exception:
             issues.append("evidence_index_failed")
             counts = {tool: len(item.evidence) for tool, item in results.items()}
-        qual_ref = self.store.write("qualifications", audit_id, qualification)
+        qualification_raw = serialize(qualification)
+        qual_ref = reference("qualifications", audit_id, qualification_raw)
         ordered_slots = tuple(slots)
         fields: dict[str, object] = dict(
             run_id=run_id,
@@ -477,6 +485,9 @@ class Discovery:
             missing_prerequisites=missing_slots(ordered_slots),
             incomplete_assessments=incomplete_slots(ordered_slots),
             processing_issues=tuple(issues),
+            candidate_publication="published"
+            if qualification.status == "CANDIDATE"
+            else "not_applicable",
         )
         try:
             report = build_audit(fields)
@@ -489,12 +500,42 @@ class Discovery:
             if identity == "valid":
                 fields["status"] = "partial"
             report = AuditReport.model_validate(fields)
-        ref = self.store.write("audits", audit_id, report)
-        candidate = None
+        prepared = None
         if qualification.status == "CANDIDATE":
-            candidate = self.store.write(
-                "candidates", audit_id, candidate_report(report, qualification, uuid4())
-            )
+            candidate_id = uuid4()
+            failure: CandidateFailure = "candidate_construction_failed"
+            for _ in range(2):
+                try:
+                    document = candidate_report(report, qualification, candidate_id)
+                    raw = serialize(document)
+                    if len(raw) > REPORT_CAP:
+                        failure = "candidate_size_limit"
+                        continue
+                    checked = CandidateReport.model_validate_json(raw)
+                    if checked != document or checked != expected_candidate(
+                        report, qualification, candidate_id
+                    ):
+                        raise ValueError("Candidate evidence or identity mismatch.")
+                    prepared = (checked, raw)
+                    break
+                except CancelledError:
+                    raise
+                except Exception:
+                    failure = "candidate_construction_failed"
+            if prepared is None:
+                fields.update(
+                    status="partial",
+                    processing_issues=(*issues, failure),
+                    candidate_publication="failed",
+                )
+                report = AuditReport.model_validate(fields)
+        audit_raw = serialize(report)
+        self.store.write("qualifications", audit_id, qualification, raw=qualification_raw)
+        ref = self.store.write("audits", audit_id, report, raw=audit_raw)
+        candidate = None
+        if prepared is not None:
+            document, raw = prepared
+            candidate = self.store.write("candidates", audit_id, document, raw=raw)
         self.audits[audit_id] = CompletedAudit(ref, report, qualification, candidate)
         return base.model_copy(
             update={
@@ -564,10 +605,14 @@ def summarize(
                 unique_valid=sum(item.report.hostname is not None for item in selected),
                 outcomes=outcome_counts(selected),
                 candidates=tuple(item.candidate for item in selected if item.candidate is not None),
+                candidate_publication_failed=sum(
+                    item.report.candidate_publication == "failed" for item in selected
+                ),
             )
         )
     all_audits = list(audits.values())
     candidates = tuple(item.candidate for item in all_audits if item.candidate is not None)
+    qualified = sum(item.qualification.status == "CANDIDATE" for item in all_audits)
     valid = sum(item.report.hostname is not None for item in all_audits)
     partial = (
         bool(imported.rejected_records)
@@ -596,6 +641,7 @@ def summarize(
         audits=tuple(item.ref for item in all_audits),
         qualifications=tuple(item.report.qualification for item in all_audits),
         candidates=candidates,
+        candidate_publication_failed=qualified - len(candidates),
         review_queue=tuple(
             item.report.qualification
             for item in all_audits
@@ -632,8 +678,8 @@ def summarize(
             )
             for rule in RULES
         },
-        candidate_rate=len(candidates) / valid if valid else None,
-        candidate_numerator=len(candidates),
+        candidate_rate=qualified / valid if valid else None,
+        candidate_numerator=qualified,
         candidate_denominator=valid,
         registry_reserved_transactions=sum(item.reserved_transactions for item in quota),
         registry_request_count=None if any(item.reserved_transactions for item in quota) else 0,

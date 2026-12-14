@@ -1,5 +1,6 @@
 """Offline replay of a complete private run with explicit provenance checks."""
 
+from collections.abc import Callable
 from pathlib import Path
 from uuid import UUID
 
@@ -37,11 +38,16 @@ from .observations import (
 from .qualification import RULES_SHA256, evaluate, incomplete_qualification, load_rules
 from .quota import RegistryCoordinator
 from .store import Store
-from .workflow import CompletedAudit, _identity, candidate_report, summarize
+from .workflow import CompletedAudit, _identity, expected_candidate, summarize
 
 
 def validate_run(
-    store: Store, manifest: RunManifest, batch_ref: ArtifactRef
+    store: Store,
+    manifest: RunManifest,
+    batch_ref: ArtifactRef,
+    *,
+    observe: Callable[[AuditReport, dict[ToolID, Result]], None] | None = None,
+    account_bytes: Callable[[int], None] | None = None,
 ) -> dict[UUID, Qualification]:
     config = manifest.config
     rules = load_rules()
@@ -64,6 +70,8 @@ def validate_run(
     seen: set[tuple[FileKind, UUID]] = set()
     execution_ids: set[UUID] = set()
     size = len(manifest.model_dump_json().encode()) + 1
+    if account_bytes is not None:
+        account_bytes(size)
 
     def read(ref: ArtifactRef, kind: FileKind, identity: UUID) -> bytes:
         nonlocal size
@@ -73,6 +81,8 @@ def validate_run(
         size += ref.bytes
         if size > RUN_CAP:
             raise ValueError("Run exceeds aggregate storage limit.")
+        if account_bytes is not None:
+            account_bytes(ref.bytes)
         seen.add(key)
         return store.read(ref)
 
@@ -316,16 +326,20 @@ def validate_run(
         if replayed != qualification:
             raise ValueError("Qualification replay differs from persisted decision.")
         candidate_ref = candidate_refs.get(audit.audit_id)
-        if (candidate_ref is not None) != (replayed.status == "CANDIDATE"):
+        if (candidate_ref is not None) != (audit.candidate_publication == "published") or (
+            replayed.status == "CANDIDATE"
+        ) != (audit.candidate_publication in {"published", "failed"}):
             raise ValueError("Candidate artifact disagrees with qualification.")
         if candidate_ref:
             candidate = decode(candidate_ref, CandidateReport, "candidates", audit.audit_id)
-            if candidate.candidate_id in candidate_ids or candidate != candidate_report(
+            if candidate.candidate_id in candidate_ids or candidate != expected_candidate(
                 audit, replayed, candidate.candidate_id
             ):
                 raise ValueError("Candidate evidence or identity mismatch.")
             candidate_ids.add(candidate.candidate_id)
         audits[audit.audit_id] = CompletedAudit(ref, audit, replayed, candidate_ref)
+        if observe is not None:
+            observe(audit, results)
 
     linked: set[UUID] = set()
     for ordinal, (member, occurrence) in enumerate(zip(members, index.occurrences, strict=True)):

@@ -1,5 +1,6 @@
 """Measure accepted T01 PSL launches within guarded synthetic UC-001 runs."""
 
+import argparse
 import json
 import platform
 import resource
@@ -39,7 +40,12 @@ class SyntheticWire(Wire):
             raise ConnectionRefusedError("Synthetic unavailable HTTPS.")
 
 
-def trial(root, count, label):
+def trial(root, count, label, *, unique=False):
+    websites = (
+        [f"site-{index}.example.pl" for index in range(count)]
+        if unique
+        else [SEEDS[index % len(SEEDS)] for index in range(count)]
+    )
     path = root / "benchmark.json"
     path.write_text(
         json.dumps(
@@ -48,7 +54,7 @@ def trial(root, count, label):
                     {
                         "group_id": "benchmark",
                         "name": "Synthetic",
-                        "websites": [SEEDS[index % len(SEEDS)] for index in range(count)],
+                        "websites": websites,
                     }
                 ]
             }
@@ -74,7 +80,7 @@ def trial(root, count, label):
     clock = Clock()
     began = perf_counter()
     with (
-        Boundary([SyntheticWire(HTML) for _ in range(40)]),
+        Boundary([SyntheticWire(HTML) for _ in range(3 * count if unique else 40)]),
         patch.object(DomainValidator, "execute", measured_execute),
         patch.object(_PslLookup, "extract", measured_extract),
         patch("website_modernization.tools.dns_checker.DnspythonResolver", return_value=resolver),
@@ -93,11 +99,24 @@ def trial(root, count, label):
             wait=clock.advance,
         )
     wall = perf_counter() - began
-    assert result.accepted == count and result.unique_valid >= 5
+    assert result.accepted == count
+    if unique:
+        assert 0 < result.unique_valid <= count
+    else:
+        assert result.unique_valid >= 5
     return {
         "label": label,
         "occurrences": count,
         "unique": result.unique_valid,
+        "dispositions": result.dispositions,
+        "complete_audits": sum(
+            json.loads(path.read_bytes())["status"] == "complete"
+            for path in (root / label / str(result.run_id) / "audits").glob("*.json")
+        ),
+        "tool_slots": result.slot_counts,
+        "bytes": sum(path.stat().st_size for path in (root / label).rglob("*.json")),
+        "parent_peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        "worker_peak_rss_kib": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
         "t01_calls": len(calls),
         "psl_calls": len(psl),
         "wall_seconds": wall,
@@ -110,12 +129,15 @@ def trial(root, count, label):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--unique", action="store_true")
+    args = parser.parse_args()
     with TemporaryDirectory() as directory:
         root = Path(directory)
-        results = [trial(root, 10, "first")]
-        for size in (10, 100):
+        results = [] if args.unique else [trial(root, 10, "first")]
+        for size in (10, 30, 100) if args.unique else (10, 100):
             for repetition in range(3):
-                results.append(trial(root, size, f"{size}-{repetition + 1}"))
+                results.append(trial(root, size, f"{size}-{repetition + 1}", unique=args.unique))
         print(
             json.dumps(
                 {

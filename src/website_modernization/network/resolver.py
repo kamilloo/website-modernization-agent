@@ -1,6 +1,7 @@
 """Single-endpoint recursive DNS transport and bounded answer parsing."""
 
 import base64
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from ipaddress import ip_address
@@ -44,6 +45,7 @@ from ..models.dns import (
 )
 from ..models.tool import ToolError
 from .budget import Budget
+from .pilot import PilotStop, active, check_after_io, io_timeout
 from .policy import (
     MAX_ALIASES,
     MAX_QUERY_RECORDS,
@@ -301,46 +303,80 @@ def _verify(question: dns.message.Message, response: dns.message.Message) -> Non
 class _DeadlineSocket:
     """Supply blocking I/O with monotonic remaining time to dnspython's wire API."""
 
-    def __init__(self, sock: socket, budget: Budget) -> None:
+    def __init__(
+        self, sock: socket, budget: Budget, before_udp: Callable[[], None] | None = None
+    ) -> None:
         self._sock = sock
         self._budget = budget
+        self._before_udp = before_udp
         self.family: AddressFamily = sock.family
 
     def _arm(self) -> None:
-        self._sock.settimeout(self._budget.require_remaining())
+        self._sock.settimeout(io_timeout(self._budget))
 
     def sendto(self, data: bytes, endpoint: tuple[str, int]) -> int:
+        if self._before_udp is not None:
+            self._before_udp()
         self._arm()
-        return self._sock.sendto(data, endpoint)
+        try:
+            return self._sock.sendto(data, endpoint)
+        finally:
+            check_after_io()
 
     def recvfrom(self, size: int) -> tuple[bytes, tuple[str, int]]:
         self._arm()
-        return self._sock.recvfrom(size)
+        try:
+            return self._sock.recvfrom(size)
+        finally:
+            check_after_io()
 
     def send(self, data: bytes) -> int:
         self._arm()
-        return self._sock.send(data)
+        try:
+            return self._sock.send(data)
+        finally:
+            check_after_io()
 
     def recv(self, size: int) -> bytes:
         self._arm()
-        return self._sock.recv(size)
+        try:
+            return self._sock.recv(size)
+        finally:
+            check_after_io()
 
 
 def _exchange(
     request: dns.message.Message, resolver: ResolverConfig, budget: Budget, *, tcp: bool
 ) -> dns.message.Message:
     budget.require_remaining()
+    restrictions = active.get()
+
+    def before_transaction() -> None:
+        if restrictions is not None:
+            question = request.question[0]
+            restrictions.dns(
+                question.name.to_text(),
+                dns.rdatatype.to_text(question.rdtype),
+                resolver,
+                budget,
+                tcp,
+            )
+
     family = AF_INET if ip_address(resolver.address).version == 4 else AF_INET6
     with socket(family, SOCK_STREAM if tcp else SOCK_DGRAM) as sock:
-        wire_socket = _DeadlineSocket(sock, budget)
+        wire_socket = _DeadlineSocket(sock, budget, before_transaction if not tcp else None)
         if tcp:
-            sock.settimeout(budget.require_remaining())
-            sock.connect((resolver.address, resolver.port))
+            before_transaction()
+            sock.settimeout(io_timeout(budget))
+            try:
+                sock.connect((resolver.address, resolver.port))
+            finally:
+                check_after_io()
             return dns.query.tcp(
                 request,
                 resolver.address,
                 port=resolver.port,
-                timeout=budget.require_remaining(),
+                timeout=io_timeout(budget),
                 one_rr_per_rrset=True,
                 sock=wire_socket,
             )
@@ -349,7 +385,7 @@ def _exchange(
                 request,
                 resolver.address,
                 port=resolver.port,
-                timeout=budget.require_remaining(),
+                timeout=io_timeout(budget),
                 raise_on_truncation=True,
                 one_rr_per_rrset=True,
                 sock=wire_socket,
@@ -396,6 +432,15 @@ class DnspythonResolver:
             budget.require_remaining()
             if rcode in (dns.rcode.NOERROR, dns.rcode.NXDOMAIN):
                 records, chain, limited = _answers(response, question, observed_at)
+                restrictions = active.get()
+                if restrictions is not None:
+                    for alias in chain:
+                        restrictions.alias(alias, question.qtype.value)
+                    for record in records:
+                        if record.rrtype == RecordType.CNAME and isinstance(
+                            record.payload, NameData
+                        ):
+                            restrictions.alias(record.payload.target, question.qtype.value)
                 terminal = chain[-1] if chain else question.qname
                 if rcode == dns.rcode.NXDOMAIN:
                     if any(record.rrtype != RecordType.CNAME for record in records) or limited:
@@ -415,6 +460,8 @@ class DnspythonResolver:
                     else:
                         status = QueryStatus.REFERRAL if referral else QueryStatus.INCONCLUSIVE
             else:
+                if active.get() is not None and rcode == dns.rcode.REFUSED:
+                    raise PilotStop("dns_access_restricted")
                 status = {
                     dns.rcode.SERVFAIL: QueryStatus.SERVFAIL,
                     dns.rcode.REFUSED: QueryStatus.REFUSED,
@@ -430,7 +477,7 @@ class DnspythonResolver:
             status = QueryStatus.TRANSPORT_ERROR
         if status not in COMPLETED | INCOMPLETE_NEGATIVE | {QueryStatus.LIMIT}:
             records, chain, terminal, negative_ttl = (), (), None, None
-        return question.outcome(
+        result = question.outcome(
             resolver,
             status,
             queried_at,
@@ -442,3 +489,8 @@ class DnspythonResolver:
             negative_ttl=negative_ttl,
             observed_at=observed_at,
         )
+        restrictions = active.get()
+        if restrictions is not None:
+            restrictions.remaining()
+            restrictions.dns_observation(result)
+        return result

@@ -2,6 +2,7 @@
 
 import os
 import stat
+import sys
 from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
@@ -13,6 +14,7 @@ from pydantic import BaseModel
 from ..models._json import strict_json
 from .contracts import (
     BATCH_CAP,
+    DISCOVERY_SCHEMA,
     MIB,
     REPORT_CAP,
     RUN_CAP,
@@ -24,12 +26,18 @@ from .contracts import (
     ToolID,
 )
 
-DIRECTORY = os.O_DIRECTORY | os.O_NOFOLLOW
+DIRECTORY = getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
 SUBDIRECTORIES = ("tools", "audits", "qualifications", "candidates")
+
+
+class UnsupportedDiscoverySchema(ValueError):
+    """An earlier or unknown discovery schema needs its original reader."""
 
 
 @contextmanager
 def directory(path: Path, *, create: bool = False) -> Iterator[int]:
+    if sys.platform != "linux" or not DIRECTORY:
+        raise OSError("Private artifact storage requires supported Linux descriptor controls.")
     # Walk each component through a pinned parent descriptor.
     if ".." in path.parts:
         raise ValueError("Parent traversal in output path.")
@@ -137,14 +145,7 @@ class Store:
         with self._location(kind, identity) as (fd, name):
             self._atomic(fd, name, raw)
         self.bytes += len(raw)
-        return ArtifactRef(
-            kind=kind,
-            identity=identity,
-            sha256=sha256(raw).hexdigest(),
-            bytes=len(raw),
-            tool_id=tool_id,
-            tool_version=TOOL_VERSIONS[tool_id] if tool_id else None,
-        )
+        return reference(kind, identity, raw, tool_id)
 
     def manifest(self, value: RunManifest) -> None:
         raw = serialize(value)
@@ -182,11 +183,30 @@ class Store:
         strict_json(raw, max_nodes=500_000, max_string=3 * MIB)
         return raw
 
-    def load_manifest(self) -> RunManifest:
+    def load_manifest(self, expected_sha256: str | None = None) -> RunManifest:
         raw = self._read(self.fd, "run.json", BATCH_CAP)
-        strict_json(raw, max_nodes=10_000, max_string=4096)
+        if expected_sha256 is not None and sha256(raw).hexdigest() != expected_sha256:
+            raise ValueError("Run manifest integrity mismatch.")
+        document = strict_json(raw, max_nodes=10_000, max_string=4096)
+        if document.get("schema_version") != DISCOVERY_SCHEMA:
+            raise UnsupportedDiscoverySchema(
+                "Unsupported discovery schema. Use the original pinned reader offline."
+            )
         return RunManifest.model_validate_json(raw)
 
 
 def serialize(model: BaseModel) -> bytes:
     return model.model_dump_json().encode("utf-8") + b"\n"
+
+
+def reference(
+    kind: FileKind, identity: UUID, raw: bytes, tool_id: ToolID | None = None
+) -> ArtifactRef:
+    return ArtifactRef(
+        kind=kind,
+        identity=identity,
+        sha256=sha256(raw).hexdigest(),
+        bytes=len(raw),
+        tool_id=tool_id,
+        tool_version=TOOL_VERSIONS[tool_id] if tool_id else None,
+    )

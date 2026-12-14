@@ -10,6 +10,7 @@ from weakref import WeakSet
 from ..models.dns import AddressData, QueryStatus, RecordType
 from ..models.domain import WebScheme
 from .budget import Budget
+from .pilot import PilotStop, active
 from .policy import (
     CONFIG_VERSION,
     POLICY_VERSION,
@@ -182,6 +183,8 @@ class DestinationAuthorizer:
                 or numeric_ip(peer) != numeric_ip(address)
                 or port != destination.port
             ):
+                if active.get() is not None:
+                    raise PilotStop("unexpected_peer")
                 raise DestinationDenied("The actual peer does not match the authorized endpoint.")
             lease.require_remaining()
             if proof._clock() >= proof._deadline:
