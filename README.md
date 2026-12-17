@@ -166,3 +166,6 @@ M07 accepted and merged on 2026-12-13 within verified offline/synthetic technica
 
 ## M08 — offline engineering accepted; validation open
 Prepared validation and release readiness: [milestone](docs/planning/milestones/M08-validation-release-readiness.md), [evaluation protocol](docs/evaluation/m08-independent-evaluation.md), [Codex task](docs/tasks/M08-codex-task.md). Offline implementation accepted; independent evaluation, actual permitted pilot, rights and release decisions pending. No live pilot, NASK enablement or release authorized.
+
+## Experience-driven development — ED-001 to ED-003
+[Investigation and scoped acceptance](docs/evaluation/ed-001-acceptance.md) · [Development roadmap and task links](docs/planning/experience-driven-development.md) · [Offline comparative protocol](docs/evaluation/bat-003-comparative-protocol.md). Exploratory coverage findings inform development; full M08 validation and release remain open. No live verification or NASK access authorized.
