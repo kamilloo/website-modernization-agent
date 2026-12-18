@@ -20,7 +20,7 @@ from ..network.policy import MAX_OUTPUT, ResolverConfig, require_resolver
 type ToolID = Literal["T01", "T02", "T03", "T04", "T05", "T06"]
 TOOLS: tuple[ToolID, ...] = ("T01", "T02", "T03", "T04", "T05", "T06")
 TOOL_VERSIONS: dict[ToolID, Literal["0.1.0", "0.1.1"]] = {
-    tool: "0.1.1" if tool == "T01" else "0.1.0" for tool in TOOLS
+    tool: "0.1.1" if tool in {"T01", "T06"} else "0.1.0" for tool in TOOLS
 }
 TIMEOUTS = dict(zip(TOOLS, (10.0, 60.0, 60.0, 30.0, 30.0, 15.0), strict=True))
 MIB = 1024 * 1024
@@ -73,12 +73,12 @@ type FileKind = Literal[
 ]
 
 
-DISCOVERY_SCHEMA: Literal["1.3"] = "1.3"
+DISCOVERY_SCHEMA: Literal["1.4"] = "1.4"
 
 
 class Record(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid", allow_inf_nan=False)
-    schema_version: Literal["1.3"] = DISCOVERY_SCHEMA
+    schema_version: Literal["1.4"] = DISCOVERY_SCHEMA
 
 
 class RunSettings(Record):

@@ -408,12 +408,28 @@ def test_ed2_t10_review_precedence(run, form):
 
 
 def test_ed2_t11_t06_incomplete_and_disabled_rules(run):
-    result, _, _, results, _ = run(paired(body=b"<style>" + b"x" * 80000 + b"</style>"))
+    result, _, _, results, _ = run(paired(body=b"<!--" + b"x" * 80000 + b"-->"))
     assert result.status == "INSUFFICIENT_DATA"
     assert results["T06"].status == "partial"
     assert rows(result, "R06")[0].reason == "registry_access_unverified"
     assert all(rows(result, rule)[0].state == "unknown" for rule in ("R04", "R07"))
     assert all(row.state == "not_matched" for row in rows(result, "R03"))
+
+
+@pytest.mark.parametrize("form", [False, True])
+def test_ed3_t12_recovered_styles_keep_candidate_and_review_precedence(run, form):
+    recovered = b"<style>" + b"x" * 14000 + b"</style>"
+    paths = paired(body=recovered + b"<p>Synthetic</p>")
+    if form:
+        paths[0] = [(f"http://{APEX}", page(recovered + b"<form></form>"))]
+    result, _, _, results, _ = run(paths)
+    if form:
+        assert result.status == "REQUIRES_REVIEW"
+        assert rows(result, "R03")[0].opportunity == "https_redirect_configuration"
+        assert any(row.reason == "form_dependency_question" for row in rows(result, "R08"))
+    else:
+        assert result.status == "NOT_QUALIFIED"
+    assert results["T06"].data.artifacts[0].recovered_style_blocks == 1
 
 
 def test_ed2_t11_unsupported_registry_remains_a_limitation(run):
@@ -430,7 +446,7 @@ def test_ed2_t11_unsupported_registry_remains_a_limitation(run):
 
 def test_ed2_t12_strict_current_and_historical_pins(run):
     result, audit, config, results, directory = run(paired())
-    assert result.schema_version == "1.3" and result.rules_version == load_rules().version == "1.2"
+    assert result.schema_version == "1.4" and result.rules_version == load_rules().version == "1.2"
     assert result == reevaluate(audit, config, results)
     payload = config.model_dump(mode="json", exclude={"config_sha256"})
     payload["rules_sha256"] = "0" * 64
@@ -441,7 +457,7 @@ def test_ed2_t12_strict_current_and_historical_pins(run):
         reevaluate(audit, damaged, results)
     manifest = directory / "run.json"
     document = json.loads(manifest.read_bytes())
-    document["schema_version"] = "1.2"
+    document["schema_version"] = "1.3"
     manifest.write_text(json.dumps(document))
     with pytest.raises(UnsupportedDiscoverySchema, match="original pinned reader"):
         replay(directory, audit.audit_id)

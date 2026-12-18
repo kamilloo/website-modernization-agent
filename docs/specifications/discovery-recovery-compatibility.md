@@ -21,3 +21,13 @@ CR-M07-007 closed scoped recovery. Discovery schema 1.2 separates qualification 
 All nested discovery records and the canonical configuration digest use 1.3. Qualification and run configuration carry rules 1.2. The store rejects incompatible schemas, typed records reject a mismatched rules version and replay checks exact manifest hashes. Pilot plan and evaluation interchange schemas retain their own versions. Their pins identify the current rules and their discovery readers enforce 1.3. Tool envelopes, PSL, signatures, registry, policy, configuration and package versions remain on the existing pins.
 
 Historical qualifications and original tool records retain their original identities and pins. BAT-003 A/B compares observations that pass the pinned historical reader and current tool validators. It uses separately identified derived decisions under rules 1.2 and records source references and both policy configurations. Derived decisions are comparative analysis and have no discovery candidate publication. [ED-002 requirements](ed-002-canonical-redirect-qualification.md) · [BAT-003](../evaluation/bat-003-comparative-protocol.md).
+
+## ED-003 version review
+
+| Stage | Discovery | T06 tool / detector / envelope | Qualification | Reader |
+| --- | --- | --- | --- | --- |
+| ED-003 | 1.4 | 0.1.1 / 0.1.1 / 1.1 | Rules 1.2 with existing hash | Current producer, store, replay and artifact-derived evaluation |
+| Accepted ED-002 | 1.3 | 0.1.0 / 0.1.0 / 1.0 | Rules 1.2 with existing hash | Approved main at `0c456096414a9394751601600404429aaac85695` |
+| ED-001 and BAT-002 | 1.2 | 0.1.0 / 0.1.0 / 1.0 | Rules 1.1 with existing hash | `c0d4de71a9ecdcc1ba306c538ee14ce2a4382d05` |
+
+The new T06 envelope carries typed coverage diagnostics and newly supported detection behavior. Discovery 1.4 pins the changed T06 result, references and decision inputs. Changes propagate through the current run configuration digest, artifact references, evaluation policy digest and pilot implementation digest. Pilot plan schema and evaluation interchange schema retain their existing layouts and versions. The current reader rejects historical discovery and T06 versions. Use the exact historical checkout for historical replay. Stage C is a separate comparison over stored T03 envelopes, using immutable source references and distinct derived IDs. The signature catalogue, confidence policy, package version, and qualification logic and rule hash retain their existing pins.

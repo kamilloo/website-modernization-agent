@@ -18,7 +18,7 @@ from .signatures import (
     confidence_for,
     load_catalogue,
 )
-from .tool import ToolRequest, ToolResult
+from .tool import ToolRequest, ToolResult, ToolStatus
 from .web import WebHostname, WebModel, WebOrigin
 
 MAX_TECHNOLOGY_OUTPUT = 1024 * 1024
@@ -49,13 +49,35 @@ class ArtifactAssessment(WebModel):
     observed_at: UtcDatetime
     state: Literal["analyzed", "partial", "skipped", "error"]
     reason: (
-        Literal["truncated", "empty", "encoding", "resource_limit", "timeout", "analysis_failed"]
+        Literal[
+            "truncated",
+            "empty",
+            "encoding",
+            "resource_limit",
+            "timeout",
+            "analysis_failed",
+            "oversized_attribute",
+            "ambiguous_boundary",
+        ]
         | None
     ) = None
     decoding: Literal["utf-8", "utf-8-bom", "windows-1252", "iso-8859-1", "iso-8859-2"] | None = (
         None
     )
     truncated: bool
+    resource_guard: (
+        Literal[
+            "event_limit",
+            "inert_nesting_limit",
+            "tag_or_attribute_limit",
+            "match_limit",
+            "raw_text_buffer",
+            "unfinished_buffer",
+        ]
+        | None
+    ) = None
+    recovered_style_blocks: Annotated[int, Field(strict=True, ge=0, le=255)] = 0
+    oversized_values_omitted: Annotated[int, Field(strict=True, ge=0, le=512)] = 0
 
     @model_validator(mode="after")
     def check_coverage(self) -> Self:
@@ -63,6 +85,13 @@ class ArtifactAssessment(WebModel):
             (self.state == "analyzed") != (self.reason is None)
             or (self.state == "analyzed" and (self.truncated or self.decoding is None))
             or (self.reason == "truncated" and not self.truncated)
+            or ((self.reason == "resource_limit") != (self.resource_guard is not None))
+            or (self.reason == "oversized_attribute" and not self.oversized_values_omitted)
+            or (self.oversized_values_omitted > 0 and self.state in {"analyzed", "skipped"})
+            or (
+                (self.recovered_style_blocks or self.oversized_values_omitted)
+                and self.decoding is None
+            )
             or (self.state == "skipped") != (self.reason == "empty")
         ):
             raise ValueError("Artifact coverage does not reconcile.")
@@ -98,7 +127,7 @@ class TechnologyResult(WebModel):
     input_execution_id: UUID
     hostname: WebHostname
     registrable_domain: WebHostname
-    detector_version: Literal["0.1.0"] = "0.1.0"
+    detector_version: Literal["0.1.1"] = "0.1.1"
     signature_version: Literal["1.1"]
     signature_sha256: SHA256
     signature_provenance: Literal["original-project-rules"] = "original-project-rules"
@@ -144,7 +173,9 @@ class TechnologyResult(WebModel):
 class TechnologyToolResult(AssessmentEnvelope[TechnologyResult]):
     output_limit = MAX_TECHNOLOGY_OUTPUT
     tool_name: Literal["T06"] = "T06"
-    tool_version: Literal["0.1.0"] = "0.1.0"
+    # T06 deliberately advances independently of the generic tool envelope.
+    schema_version: Literal["1.1"] = "1.1"  # type: ignore[assignment]
+    tool_version: Literal["0.1.1"] = "0.1.1"
 
     @model_validator(mode="after")
     def verify_evidence(self) -> Self:
@@ -153,6 +184,13 @@ class TechnologyToolResult(AssessmentEnvelope[TechnologyResult]):
             return self
         if self.target != data.hostname:
             raise ValueError("Technology target does not match the capture.")
+        if self.status == ToolStatus.SUCCESS and (
+            data.input_status != "success"
+            or data.limitations
+            or not any(item.state == "analyzed" for item in data.artifacts)
+            or any(item.state in {"partial", "error"} for item in data.artifacts)
+        ):
+            raise ValueError("Technology success requires complete eligible coverage.")
         groups = data.findings + data.feature_signals
         if not groups and not self.evidence:
             return self

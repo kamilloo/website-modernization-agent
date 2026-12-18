@@ -59,7 +59,7 @@ def git(*args):
     )
 
 
-def comparison_revision():
+def comparison_revision(*extra_paths):
     if Path(
         website_modernization.__file__
     ).resolve().parent != ROOT / "src/website_modernization" or git(
@@ -70,10 +70,10 @@ def comparison_revision():
 
 
 @contextmanager
-def historical_source():
+def historical_source(revision=BASE, paths=("src", str(GUARD))):
     with TemporaryDirectory(prefix="bat003-reader-") as directory_name, TemporaryFile() as archive:
         subprocess.run(
-            ["git", "--no-replace-objects", "-C", str(ROOT), "archive", BASE, "src", str(GUARD)],
+            ["git", "--no-replace-objects", "-C", str(ROOT), "archive", revision, *paths],
             stdout=archive,
             stderr=subprocess.DEVNULL,
             check=True,

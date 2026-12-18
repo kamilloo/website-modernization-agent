@@ -79,3 +79,7 @@ Discovery schema/rules 1.1; compact per-tool evidence counts, original hashed To
 ## ED-002 discovery records
 
 Discovery schema 1.3 and rules 1.2 pin the changed qualification semantics. T03/T04 typed tool contracts and their evidence formats retain their versions. R03 chain coverage keeps the initiating scope, and its status and trust references resolve at their actual observed origins. Cross-host R05 review carries the terminal origin and the chain references. Store and replay enforce the paired pins, artifact hashes and exact decision reconciliation. [Reason codes and example](qualification-rules.md) · [Reader compatibility](discovery-recovery-compatibility.md).
+
+## ED-003 technology coverage
+
+T06 tool and detector 0.1.1 and envelope 1.1 record typed parser recovery and coverage. An artifact can contain unambiguous positive marker evidence with a partial assessment. A recoverable style region contributes no marker of its own. Each retained marker keeps the original capture and origin and the locator for its opening tag. Discovery 1.4 binds the T06 version into the run and tool references. [T06 contract](tools/T06-technology-detector.md) · [Reader compatibility](discovery-recovery-compatibility.md).

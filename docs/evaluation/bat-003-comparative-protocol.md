@@ -21,3 +21,7 @@ Protocol proposal approved for documentation-only draft PR 2026-12-17; execution
 | BAT3-T06 | Report explicit limits and blockers. Independent reviewer checks change ledger and proposed finding dispositions; owner accepts separately. |
 
 Coverage estimate only: up to five cases have no additional recorded blocker after canonical repair; nine overlap parser limitations; one lacks observed HTTP responses. The actual disposition can change with newly recovered review evidence. M08 remains open regardless of BAT-003 outcome; see [M08 acceptance](m08-offline-acceptance.md).
+
+## Stage C implementation procedure
+
+Run `evaluations/compare_ed003.py --historical-run PRIVATE_RUN --source-input PRIVATE_INPUT --ledger NEW_PRIVATE_LEDGER` from the committed ED-003 checkout, with both historical Git objects locally available. The adapter uses the pinned ED-002 checkout to reproduce Stage A/B before reading the same manifest-bound artifacts for Stage C. It rescans the original eligible T03 envelopes with the current T06 and applies unchanged rules 1.2. The derived ledger is exclusive, mode 0600, and published only after the full 30-audit and 110-capture comparison reconciles. Keep the ledger outside the source run and publish aggregates only.

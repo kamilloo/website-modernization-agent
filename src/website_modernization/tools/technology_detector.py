@@ -35,6 +35,19 @@ from ..models.technology import (
 from ..models.tool import ToolStatus
 from ..network.budget import Budget
 from . import _web
+from ._html_recovery import (
+    ATTRIBUTES,
+    BUFFER,
+    CHUNK,
+    NAME,
+    STYLE_END,
+    STYLE_START,
+    VALUE,
+    ParserBoundary,
+    ParserLimit,
+    oversized_tag,
+    style_close,
+)
 
 type Decoding = Literal["utf-8", "utf-8-bom", "windows-1252", "iso-8859-1", "iso-8859-2"]
 type Limitation = Literal[
@@ -45,7 +58,14 @@ type Limitation = Literal[
     "construction_failed",
 ]
 type Reason = Literal[
-    "truncated", "empty", "encoding", "resource_limit", "timeout", "analysis_failed"
+    "truncated",
+    "empty",
+    "encoding",
+    "resource_limit",
+    "timeout",
+    "analysis_failed",
+    "oversized_attribute",
+    "ambiguous_boundary",
 ]
 VERSION = TypeAdapter(Version)
 CHARSETS: dict[str, Decoding] = {
@@ -265,10 +285,6 @@ class Match:
     version: str | None
 
 
-class ParserLimit(ValueError):
-    pass
-
-
 def _url(value: str, origin: str) -> tuple[str | None, str]:
     if not value or any(ord(char) <= 32 or ord(char) == 127 for char in value) or "\\" in value:
         return None, ""
@@ -299,26 +315,52 @@ class MarkerParser(HTMLParser):
         self.matches: dict[tuple[str, str | None], Match] = {}
         self.ordinal = 0
         self.inert: list[str] = []
+        self.recovered_style_blocks = 0
+        self.oversized_values_omitted = 0
 
     def _event(self) -> None:
         self.budget.require_remaining()
         self.ordinal += 1
         if self.ordinal > 100_000:
-            raise ParserLimit
+            raise ParserLimit("event_limit")
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+    INERT_ELEMENTS = frozenset(
+        {"template", "noscript", "textarea", "title", "xmp", "iframe", "plaintext"}
+    )
+
+    def _ambiguous_empty_tag(self, tag: str, self_closing: bool) -> bool:
+        return self_closing and (tag in self.INERT_ELEMENTS or tag in self.CDATA_CONTENT_ELEMENTS)
+
+    def _opening(self, tag: str) -> bool:
         self._event()
-        if tag in {"template", "noscript", "textarea", "title", "xmp", "iframe", "plaintext"}:
+        if tag in self.INERT_ELEMENTS:
             if len(self.inert) >= 64:
-                raise ParserLimit
+                raise ParserLimit("inert_nesting_limit")
             visible_iframe = tag == "iframe" and not self.inert
             self.inert.append(tag)
-            if not visible_iframe:
-                return
-        elif self.inert:
+            return visible_iframe
+        return not self.inert
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        visible = self._opening(tag)
+        if len(attrs) > ATTRIBUTES or any(len(key) > NAME for key, _ in attrs):
+            raise ParserLimit("tag_or_attribute_limit")
+        if omitted := sum(len(value or "") > VALUE for _, value in attrs):
+            raw = self.get_starttag_text()
+            if raw is None:
+                raise ParserBoundary
+            recovery = oversized_tag(raw, 0, self.budget.require_remaining)
+            if (
+                recovery.name != tag
+                or recovery.end != len(raw)
+                or recovery.count < omitted
+                or self._ambiguous_empty_tag(tag, recovery.self_closing)
+            ):
+                raise ParserBoundary
+            self.oversized_values_omitted += recovery.count
             return
-        if len(attrs) > 128 or any(len(k) > 128 or len(v or "") > 4096 for k, v in attrs):
-            raise ParserLimit
+        if not visible:
+            return
         attributes = {key: value or "" for key, value in attrs}
         if len(attributes) != len(attrs):
             return
@@ -373,7 +415,7 @@ class MarkerParser(HTMLParser):
                 key = (rule_id, version)
                 if key not in self.matches:
                     if len(self.matches) == 96:
-                        raise ParserLimit
+                        raise ParserLimit("match_limit")
                     self.matches[key] = Match(rule, self.ordinal, version)
 
     @staticmethod
@@ -412,16 +454,71 @@ class MarkerParser(HTMLParser):
     def handle_pi(self, data: str) -> None:
         self._event()
 
+    def parse_endtag(self, i: int) -> int:
+        if self.cdata_elem == "style" and not STYLE_END.match(self.rawdata, i):
+            suffix = self.rawdata[i + len("</style") :]
+            if suffix.strip("\t\n\r\f "):
+                raise ParserBoundary
+            return -1
+        return super().parse_endtag(i)
+
+    def _buffered(self) -> int:
+        # Patched CPython batches retries of unfinished tokens outside rawdata.
+        return len(self.rawdata) + getattr(self, "_pending_len", 0)
+
+    def _clear_buffer(self) -> None:
+        self.rawdata = ""
+        if pending := getattr(self, "_pending", None):
+            pending.clear()
+        if hasattr(self, "_parse_threshold"):
+            self._pending_len = 0
+            self._parse_threshold = 1
+
+    def _resume(self, text: str, start: int) -> int:
+        if self.cdata_elem == "style":
+            close, end = style_close(text, start, self.budget.require_remaining)
+            if close > start:
+                self._event()  # One raw-text data event precedes the closing tag.
+            self.handle_endtag("style")
+            self.clear_cdata_mode()
+            self.recovered_style_blocks += 1
+            self._clear_buffer()
+            return end
+        if self.cdata_elem:
+            raise ParserLimit("raw_text_buffer")
+        if not text.startswith("<", start) or not (
+            start + 1 < len(text) and text[start + 1].isascii() and text[start + 1].isalpha()
+        ):
+            raise ParserLimit("unfinished_buffer")
+        token = oversized_tag(text, start, self.budget.require_remaining)
+        if not token.count:
+            raise ParserLimit("unfinished_buffer")
+        if self._ambiguous_empty_tag(token.name, token.self_closing):
+            raise ParserBoundary
+        self._opening(token.name)
+        self.oversized_values_omitted += token.count
+        if token.self_closing:
+            self.handle_endtag(token.name)
+        elif token.name in self.CDATA_CONTENT_ELEMENTS or token.name == "plaintext":
+            self.set_cdata_mode(token.name)
+        elif token.name in getattr(self, "RCDATA_CONTENT_ELEMENTS", ("textarea", "title")):
+            # Older stdlib readers keep these inert via _opening rather than RCDATA.
+            if hasattr(self, "RCDATA_CONTENT_ELEMENTS"):
+                self.set_cdata_mode(token.name, escapable=True)
+        self._clear_buffer()
+        return token.end
+
     def scan(self, text: str, *, complete: bool) -> None:
-        for start in range(0, len(text), 4096):
+        offset = 0
+        while offset < len(text):
             self.budget.require_remaining()
-            # Bound unfinished constructs, including on CPython versions whose
-            # incremental parser rescans an unfinished construct.
-            if len(self.rawdata) > 8192:
-                raise ParserLimit
-            self.feed(text[start : start + 4096])
-        if len(self.rawdata) > 8192:
-            raise ParserLimit
+            end = min(len(text), (offset // CHUNK + 1) * CHUNK)
+            self.feed(text[offset:end])
+            buffered = self._buffered()
+            offset = self._resume(text, end - buffered) if buffered > BUFFER else end
+        self.budget.require_remaining()
+        if self.cdata_elem == "style" or STYLE_START.match(self.rawdata):
+            raise ParserBoundary
         if complete:
             self.close()
         self.budget.require_remaining()
@@ -434,6 +531,7 @@ def _scan(
     decoding: Decoding | None = None
     state: Literal["analyzed", "partial", "skipped", "error"] = "analyzed"
     reason: Reason | None = None
+    resource_guard = None
     try:
         budget.require_remaining()
         raw = b64decode(artifact.bytes_base64, validate=True)
@@ -454,12 +552,17 @@ def _scan(
             parser.scan(text, complete=artifact.complete)
             if artifact.truncated:
                 state, reason = "partial", "truncated"
+            elif parser.oversized_values_omitted:
+                state, reason = "partial", "oversized_attribute"
     except CancelledError:
         raise
     except UnicodeError:
         state, reason = "partial", "encoding"
-    except ParserLimit:
+    except ParserBoundary:
+        state, reason = "partial", "truncated" if artifact.truncated else "ambiguous_boundary"
+    except ParserLimit as exc:
         state, reason = "partial", "resource_limit"
+        resource_guard = exc.args[0]
     except TimeoutError:
         state, reason = "partial", "timeout"
     except Exception:
@@ -476,6 +579,9 @@ def _scan(
         reason=reason,
         decoding=decoding,
         truncated=artifact.truncated,
+        resource_guard=resource_guard,
+        recovered_style_blocks=parser.recovered_style_blocks,
+        oversized_values_omitted=parser.oversized_values_omitted,
     ), tuple(parser.matches.values())
 
 
