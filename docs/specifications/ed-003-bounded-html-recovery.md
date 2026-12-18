@@ -1,6 +1,6 @@
 # ED-003 — Bounded HTML parser recovery
 
-Status: specification proposal approved for documentation-only draft PR 2026-12-17; implementation not authorized. P1; ED-001-F02. T06 only; [T06 specification](tools/T06-technology-detector.md). Depend on independently reviewed ED-002 baseline for combined comparison, but do not modify qualification predicates.
+The owner accepted the independently reviewed offline and synthetic implementation on 2026-12-18. [Scoped acceptance and remaining limits](../evaluation/ed-003-acceptance.md). P1; ED-001-F02. T06 only; [T06 specification](tools/T06-technology-detector.md). Depend on independently reviewed ED-002 baseline for combined comparison, but do not modify qualification predicates.
 
 ## Evidence and design constraints
 

@@ -1,6 +1,6 @@
 # ED-003 implementation evaluation
 
-Draft for independent review and separate owner acceptance.
+This report records implementation and correction evidence. The owner accepted the exact reviewed head within offline and synthetic engineering scope on 2026-12-18. [Final review, dispositions and verified merge](ed-003-acceptance.md).
 
 | Revision | Commit |
 | --- | --- |

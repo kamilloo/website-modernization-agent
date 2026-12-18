@@ -25,3 +25,8 @@ Coverage estimate only: up to five cases have no additional recorded blocker aft
 ## Stage C implementation procedure
 
 From the committed ED-003 checkout with both historical Git objects available locally, run `PYTHONPATH=tests/offline uv run --offline --locked python evaluations/compare_ed003.py --historical-run PRIVATE_RUN --source-input PRIVATE_INPUT --ledger NEW_PRIVATE_LEDGER`. The path enables the socket audit guard in Python subprocesses. The adapter uses the pinned ED-002 checkout to reproduce Stage A/B before reading the same manifest-bound artifacts for Stage C. It rescans the original eligible T03 envelopes with the current T06 and applies unchanged rules 1.2. The derived ledger is exclusive, mode 0600, and published only after the full 30-audit and 110-capture comparison reconciles. Keep the ledger outside the source run and publish aggregates only.
+
+
+## Reported Stage C and scoped acceptance
+
+The implementer completed Stage C against the historical captures with the corrected adapter. The owner's acceptance covers the offline and synthetic engineering scope. The private discrepancy ledger still awaits independent adjudication. [ED-003 implementation report](ed-003-implementation.md) · [Scoped acceptance](ed-003-acceptance.md).
