@@ -1,6 +1,7 @@
 """Process-local authorization for a fresh, numeric-only destination dial."""
 
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -63,6 +64,27 @@ class NumericDialer[ConnectionT: PeerConnection](Protocol):
 
 class DestinationDenied(ValueError):
     """Resolution or peer identity did not satisfy destination policy."""
+
+
+def attest_peer(
+    read_peer: Callable[[], tuple[str, int]], address: str, port: int, *, tls: bool = False
+) -> None:
+    try:
+        actual, actual_port = read_peer()
+        if (
+            address_disposition(actual) != "permitted"
+            or numeric_ip(actual) != numeric_ip(address)
+            or actual_port != port
+        ):
+            raise DestinationDenied(
+                "TLS peer does not match the authorized endpoint."
+                if tls
+                else "The actual peer does not match the authorized endpoint."
+            )
+    except (OSError, ValueError, TypeError):
+        if active.get() is not None:
+            raise PilotStop("unexpected_tls_peer" if tls else "unexpected_peer") from None
+        raise
 
 
 class DestinationResolutionError(ValueError):
@@ -177,18 +199,14 @@ class DestinationAuthorizer:
         lease = budget.limit(proof._deadline - proof._clock())
         connection = dialer(address, destination.port, lease.require_remaining())
         try:
-            peer, port = connection.peer()
-            if (
-                address_disposition(peer) != "permitted"
-                or numeric_ip(peer) != numeric_ip(address)
-                or port != destination.port
-            ):
-                if active.get() is not None:
-                    raise PilotStop("unexpected_peer")
-                raise DestinationDenied("The actual peer does not match the authorized endpoint.")
+            attest_peer(connection.peer, address, destination.port)
             lease.require_remaining()
             if proof._clock() >= proof._deadline:
                 raise TimeoutError("Destination proof expired during the dial.")
+        except PilotStop:
+            with suppress(OSError):
+                connection.close()
+            raise
         except BaseException:
             connection.close()
             raise

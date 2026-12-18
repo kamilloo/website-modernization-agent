@@ -41,6 +41,15 @@ class _RegistryState:
 _VERIFIED_QUOTAS: Mapping[str, VerifiedQuota] = {}
 
 
+def permits_undispatched_t05(decision: QuotaDecision) -> bool:
+    """Schema 1.4 policy-stop representation without a T05 execution or reservation."""
+    return (
+        decision.manifest_access == "unverified"
+        and decision.reserved_transactions == 0
+        and decision.reason in {"registry_access_unverified", "unsupported_registry"}
+    )
+
+
 class RegistryCoordinator:
     def __init__(self, clock: Callable[[], float] = monotonic) -> None:
         self._clock = clock

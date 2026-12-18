@@ -36,7 +36,7 @@ from .observations import (
     validate_rule_evidence,
 )
 from .qualification import RULES_SHA256, evaluate, incomplete_qualification, load_rules
-from .quota import RegistryCoordinator
+from .quota import RegistryCoordinator, permits_undispatched_t05
 from .store import Store
 from .workflow import CompletedAudit, _identity, expected_candidate, summarize
 
@@ -224,10 +224,18 @@ def validate_run(
                 "registry_access_unverified",
                 "unsupported_registry",
             }
+            # The native slot and recomputed decision attest nondispatch, independent
+            # of which producer wrote the run. The decision must still match in full.
+            policy_skip = (
+                permits_undispatched_t05(expected)
+                and registry_slot.state == "skipped"
+                and registry_slot.reason == expected.reason
+            )
             if (
                 dispatched
                 and registry_slot.state not in {"executed", "failed_to_execute"}
                 and not (registry_slot.state == "skipped" and registry_slot.reason == "budget")
+                and not policy_skip
             ) or (
                 not dispatched
                 and (registry_slot.state != "skipped" or registry_slot.reason != expected.reason)
