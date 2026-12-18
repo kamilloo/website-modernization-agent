@@ -134,3 +134,6 @@ M08 offline engineering accepted and merged 2026-12-14 within verified offline/s
 | CR-M07-008 | CLOSED broader synthetic benchmark: 10/30/100 unique hosts, three trials each, medians 6.289/18.669/62.367s, 60/180/600 T01/PSL launches; all audits partial, simulated pacing, not live performance. |
 
 Preserve CR-M03-005 measured six-host closure; CR-M04-007 plain DNS and scoped CR-M04-009; CR-M05-005 redaction, 009 identity-only, 010 trust limitations; CR-M05-011 OPEN actual permitted live verification. CR-M06-007 provenance, CR-M06-008 OPEN operational blocker, CR-M06-009 scoped run-local closure, 010 .pl-only, 011 independent T06 evaluation OPEN, 012 cross-platform OPEN, 013 comparative detector limitation. Preserve CR-M07-001–006/010 closures, 009 independent qualification holdout OPEN, 011 integrity not authenticity, 012 run-local/Linux limitations. No automatic waiver of any pending gate.
+
+## Experience-driven development (proposal)
+[Track A development roadmap](experience-driven-development.md) · [ED-001 scoped exploratory investigation acceptance](../evaluation/ed-001-acceptance.md) · [BAT-003 offline comparison](../evaluation/bat-003-comparative-protocol.md). This work does not change M08 milestone acceptance or the release gates. ED-002 and ED-003 require separate implementation approval and review; no live tests or registry enablement authorized.
