@@ -298,17 +298,20 @@ def test_t26_redirect_attribution_and_separate_origins(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "page",
+    ("page", "reason"),
     [
-        b"<meta name=generator content=WordPress><!--" + b"x" * 20000,
-        b"<meta name=generator content=WordPress><a href='" + b"x" * 5000 + b"'>",
-        b"<meta name=generator content=WordPress>" + b"<i></i>" * 55000,
+        (b"<meta name=generator content=WordPress><!--" + b"x" * 20000, "resource_limit"),
+        (
+            b"<meta name=generator content=WordPress><a href='" + b"x" * 5000 + b"'>",
+            "oversized_attribute",
+        ),
+        (b"<meta name=generator content=WordPress>" + b"<i></i>" * 55000, "resource_limit"),
     ],
 )
-def test_t27_parser_limits_keep_earlier_markers(template, page):
+def test_t27_parser_limits_keep_earlier_markers(template, page, reason):
     result = analyze(capture(template, page))
     assert result.status == "partial" and ids(result) == {"wordpress"}
-    assert result.data.artifacts[0].reason == "resource_limit"
+    assert result.data.artifacts[0].reason == reason
 
 
 def test_t27_inert_content_and_entities(template):
