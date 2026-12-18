@@ -57,10 +57,43 @@ All 14 originally insufficient audits with complete web inventories received in-
 
 The same T06 results covered 110 artifacts in both stages, 68 analyzed and 42 partial. There was no rescan or new feature or technology detection. Stage A replay took 0.76 s and Stage B took 1.70 s in one local run. These are elapsed measurements of different work and do not establish comparative performance.
 
-The comparison adapter uses the pinned reader to stream locally verified source envelopes to the current reader. Stage B constructs a distinct derived config and deterministic analysis IDs. It rechecks tool bytes and links, matches retained opportunity facts and writes a private discrepancy ledger using original artifact references. Only these aggregates are published. To reproduce, run `evaluations/compare_ed002.py --historical-run PRIVATE_RUN` with the approved historical source on `PYTHONPATH`, piping into the same script with the ED-002 source on `PYTHONPATH` and `--source-input PRIVATE_INPUT --ledger PRIVATE_LEDGER --revision IMPLEMENTATION_SHA`. Put the corresponding `tests/offline` on both paths for the inherited socket guard and keep stderr and the ledger local.
+The initial comparison used a private stream of source records. The review corrections below supersede that transfer format. The original qualification artifacts and the initial aggregate findings remain historical evidence.
 
 ## Review and disposition
 
 The implementation adopts strict current-reader rejection and exact historical replay. Terminal 5xx reports preserve direct same-host evidence and use planned-path status evidence for the cross-host reason. An observed terminal status remains eligible for review when its body capture is incomplete. Verified positive completion still requires a complete probe. Candidate counts reflect qualification and remain separate from publication.
 
 Independent review of the rule/pin design and private discrepancy ledger is pending. BAT-003 stage C and ED-003 were outside this implementation. The comparison is exploratory regression evidence and provides no independent accuracy, prevalence, persistence or commercial claims. M08 D02/D03 independent holdouts, D06 separately approved live pilot, D07 paired manual timing, licensing and rights, renewed security/advisory review and release approval remain open. CR-M05-011, CR-M06-011/012 and CR-M07-009 retain their recorded open dispositions. CR-M06-008 remains open, NASK access stays unverified and disabled, and the production quota mapping remains empty. No V0.1 release, tag or merge is part of this draft. [BAT-003 protocol](bat-003-comparative-protocol.md) · [ED-001 acceptance](ed-001-acceptance.md).
+
+
+## Independent review corrections on PR #9
+
+Reviewed implementation head `ade56fc64706500e482d9f23cc528ccc7a7038ca`. Correction commit `53cba3afec13927f0bd682b355472321ec50ef45`. Each disposition is submitted for final independent review. The qualification evaluator, discovery schema 1.3, rules 1.2, and all production tool and policy pins are as reviewed.
+
+| Finding | Disposition and regression evidence |
+| --- | --- |
+| CR-ED002-001 | Addressed. Stage A runs from a Git export of the exact approved historical reader. It checks the SHA-256 of the original raw manifest selected by Stage B and validates the whole pinned run, including old qualification replay and evidence, candidate publications, audit membership, T01 identity, global execution uniqueness, and T03/T06 lineage. Stage B accepts the completion receipt only from its own historical subprocess. It independently reads the original batch, audit, qualification and tool bytes via the manifest's hashed reference chain. The private ledger records the root digest, both reader revisions and configs, original artifact references, and separate deterministic analysis IDs. Tests reject substituted and duplicate membership, inconsistent source pins and qualifications, broken T06 lineage, and same-length artifact substitution after replay. |
+| CR-ED002-002 | Addressed. The adapter uses the existing 5 MiB regular-file input reader and the private store's bounded manifest, report, tool and aggregate run limits. Stage A accepts at most 30 audits and has a 120-second deadline. There is no base64 record stream. The single receipt is bounded to 1 KiB before strict JSON parsing. Tests reject oversize, FIFO and mismatched input, oversize declared artifacts, absent, truncated and malformed receipts, duplicate keys and nonfinite numbers. The 0600 ledger is published atomically under an exclusive filename after complete reconciliation. Failure removes the temporary file and emits no success aggregate. |
+| CR-ED002-003 | Addressed. Added 25 guarded adapter cases with complete synthetic A/B comparisons through the historical reader, candidate evidence preservation and failure paths. A forced loss of a historical opportunity rejects the comparison and leaves the published ledger absent. Added a production regression for a verified in-plan terminal 503 whose body capture is incomplete. Its R05 review retains the actual terminal origin and observed status evidence. CI fetches repository history so the fixtures can use the exact approved reader. |
+
+### Correction verification
+
+| Check | Result |
+| --- | --- |
+| Approved correction baseline | CI for `ade56fc64706500e482d9f23cc528ccc7a7038ca` recorded 875 passing tests, 94% coverage and a successful wheel and pilot dry-run. [Reviewed baseline workflow](https://github.com/kamilloo/website-modernization-agent/actions/runs/50268635738). |
+| Local corrected regression | The socket-guarded full suite passed 901 tests in 150.65 s on the correction commit. This includes the prior 875 cases, all 25 new adapter cases and the new partial-body terminal 503 case. |
+| Local static and isolated wheel | Guarded locked sync, Ruff format/check and strict mypy passed. The hash-required isolated wheel install and DNS, HTTP/TLS, T05/T06 and discovery smoke checks passed, including candidate replay and historical schema rejection. Synthetic pilot dry-run reported zero transactions. Wheel SHA-256 `3e365fd476104c00809bd63eeb78450d39c04ebe0ae8f3416e82e74435a7aef1`. |
+| CI on the correction commit and final draft head | [Correction workflow](https://github.com/kamilloo/website-modernization-agent/actions/runs/50276261727) · [Draft PR #9 checks](https://github.com/kamilloo/website-modernization-agent/pull/9/checks). |
+
+### Corrected offline comparison
+
+The corrected adapter revalidated and replayed all 30 audits and all five candidate publications. All 249 original JSON files retained their exact digests. The 30-case ledger was published locally at mode 0600. The transition matrix, rule states, missing reasons, review counts and artifact counts above reproduced exactly. Stage A took 0.75 s and Stage B took 0.76 s in one run. These figures exclude reader startup and Git export. No new network transactions or registry reservations occurred.
+
+Run from the clean correction checkout with the locked environment and the approved historical commit available locally:
+
+```bash
+uv run --offline --locked python evaluations/compare_ed002.py \
+  --historical-run PRIVATE_RUN --source-input PRIVATE_INPUT --ledger NEW_PRIVATE_LEDGER
+```
+
+Local custody binds both stages to the same digest and verified source inventory. The original producer commit and an independently trusted root digest remain unavailable. Keep the case ledger and input outside publication and share only aggregate outputs. Independent discrepancy adjudication and final owner acceptance remain pending. The ED-003, M08, registry, licensing and release boundaries above still apply.
