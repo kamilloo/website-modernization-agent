@@ -363,6 +363,32 @@ def test_ed2_t09_terminal_5xx(run, destination):
             assert review.reason == "observed_5xx_recheck_required"
 
 
+def test_ed2_t09_canonical_terminal_5xx_with_partial_body(run):
+    paths = paired()
+    paths[0] = [
+        (f"http://{APEX}", redirect(f"https://{WWW}/")),
+        (f"https://{WWW}", page(status=503)[:-10]),
+    ]
+    result, _, _, results, _ = run(paths)
+    probe = results["T03"].data.probes[0]
+    assert probe.status == "partial" and probe.final_status_code == 503
+    assert result.status == "REQUIRES_REVIEW"
+    (review,) = [row for row in rows(result, "R05") if row.review]
+    assert (review.scope, review.origin, review.reason) == (
+        WWW,
+        f"https://{WWW}",
+        "observed_canonical_terminal_5xx_recheck_required",
+    )
+    terminal = probe.hops[-1]
+    assert any(
+        item.evidence_id in {ref.evidence_id for ref in review.evidence}
+        and item.details["hop_id"] == str(terminal.hop_id)
+        and item.attribute == "http.status_code"
+        and item.value == 503
+        for item in results["T03"].evidence
+    )
+
+
 @pytest.mark.parametrize("form", [False, True])
 def test_ed2_t10_review_precedence(run, form):
     paths = paired(canonical=False)

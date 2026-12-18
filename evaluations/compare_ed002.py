@@ -1,85 +1,198 @@
-"""Run BAT-003 A/B offline with the separately pinned historical and current readers."""
+"""Compare pinned BAT-003 A/B offline from one private historical artifact tree."""
 
 import argparse
 import json
 import os
+import runpy
+import subprocess
 import sys
-from base64 import b64decode, b64encode
+import tarfile
 from collections import Counter
+from contextlib import contextmanager
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
+from re import fullmatch
+from tempfile import TemporaryDirectory, TemporaryFile
 from time import perf_counter
-from uuid import UUID, uuid5
+from uuid import UUID, uuid4, uuid5
 
-import sitecustomize  # noqa: F401  # Use tests/offline on PYTHONPATH in both processes.
-
+import website_modernization
 from website_modernization.discovery.contracts import (
+    BATCH_CAP,
     DISCOVERY_SCHEMA,
     OUTCOMES,
-    AuditReport,
+    RUN_CAP,
+    ArtifactRef,
     BatchReport,
+    RunSettings,
 )
 from website_modernization.discovery.observations import checked_result, validate_rule_evidence
 from website_modernization.discovery.qualification import RULES_SHA256, evaluate, load_rules
 from website_modernization.discovery.replay import validate_run
-from website_modernization.discovery.store import Store
+from website_modernization.discovery.store import Store, directory
+from website_modernization.discovery.workflow import configuration
+from website_modernization.models._json import strict_json
+from website_modernization.network import registry
+from website_modernization.supply.manual_importer import ImportFailure, read_input
 
 BASE = "c0d4de71a9ecdcc1ba306c538ee14ce2a4382d05"
 OLD_RULES = "f99e01a0deda02d7ff98316c69ea4075f67e12eab3cd61aaf2e8a76d3b32349e"
-EXPECTED = dict(zip(OUTCOMES, (0,) * len(OUTCOMES), strict=True))
+EXPECTED = dict.fromkeys(OUTCOMES, 0)
 EXPECTED.update(CANDIDATE=5, REQUIRES_REVIEW=8, NOT_QUALIFIED=2, INSUFFICIENT_DATA=15)
+ROOT = Path(__file__).resolve().parents[1]
+GUARD = Path("tests/offline/sitecustomize.py")
+RECEIPT_CAP = 1024
+CHECKOUT_PATHS = ("src", "evaluations/compare_ed002.py", str(GUARD))
+BOOTSTRAP = (
+    "import runpy, sys; "
+    "root, script, *args = sys.argv[1:]; "
+    "sys.path.insert(0, root + '/src'); "
+    "runpy.run_path(root + '/tests/offline/sitecustomize.py'); "
+    "sys.argv = [script, *args]; runpy.run_path(script, run_name='__main__')"
+)
 
 
-def emit(run, stream):
+def git(*args):
+    return subprocess.check_output(
+        ["git", "--no-replace-objects", "-C", str(ROOT), *args], stderr=subprocess.DEVNULL
+    )
+
+
+def comparison_revision():
+    if Path(
+        website_modernization.__file__
+    ).resolve().parent != ROOT / "src/website_modernization" or git(
+        "status", "--porcelain", "--untracked-files=all", "--", *CHECKOUT_PATHS
+    ):
+        raise ValueError("Comparison requires committed sources from the current checkout.")
+    return git("rev-parse", "HEAD").decode("ascii").strip()
+
+
+@contextmanager
+def historical_source():
+    with TemporaryDirectory(prefix="bat003-reader-") as directory_name, TemporaryFile() as archive:
+        subprocess.run(
+            ["git", "--no-replace-objects", "-C", str(ROOT), "archive", BASE, "src", str(GUARD)],
+            stdout=archive,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=30,
+        )
+        archive.seek(0)
+        with tarfile.open(fileobj=archive) as source:
+            source.extractall(directory_name, filter="data")
+        yield Path(directory_name)
+
+
+def historical_replay(run, expected_sha256):
+    """Run only in the historical interpreter."""
     began = perf_counter()
     if (DISCOVERY_SCHEMA, RULES_SHA256) != ("1.2", OLD_RULES):
         raise ValueError("Stage A requires the pinned historical reader.")
     with Store.open(run) as store:
-        manifest = store.load_manifest()
+        manifest = store.load_manifest(expected_sha256=expected_sha256)
         if manifest.batch is None or run.name != str(manifest.run_id):
             raise ValueError("Expected the complete historical run.")
-        decisions = validate_run(store, manifest, manifest.batch)
         batch = BatchReport.model_validate_json(store.read(manifest.batch))
         if (
-            batch.input_records != 30
-            or batch.unique_valid != 30
-            or batch.outcomes != EXPECTED
-            or len(batch.candidates) != 5
+            len(batch.audits) > 30
             or batch.registry_request_count != 0
             or batch.registry_reserved_transactions != 0
-            or batch.dispositions.get("reused_audit", 0) != 0
         ):
-            raise ValueError("Historical run does not reconcile with the BAT-002 acceptance.")
-        print(
-            json.dumps(
-                {
-                    "source_reader": BASE,
-                    "manifest": manifest.model_dump(mode="json"),
-                    "replay_seconds": perf_counter() - began,
-                }
-            ),
-            file=stream,
+            raise ValueError("Historical run is outside the comparison scope.")
+        validate_run(store, manifest, manifest.batch)
+    return {
+        "source_manifest_sha256": expected_sha256,
+        "replay_seconds": perf_counter() - began,
+    }
+
+
+def read_receipt(stream, manifest_sha256):
+    raw = stream.read(RECEIPT_CAP + 1)
+    if len(raw) > RECEIPT_CAP or not raw.endswith(b"\n") or raw.count(b"\n") != 1:
+        raise ValueError("Historical replay receipt is missing, truncated or oversized.")
+    receipt = strict_json(raw, max_nodes=5, max_string=128)
+    if (
+        receipt.keys() != {"source_manifest_sha256", "replay_seconds"}
+        or receipt["source_manifest_sha256"] != manifest_sha256
+        or type(receipt["replay_seconds"]) not in {int, float}
+        or not 0 <= receipt["replay_seconds"] <= 120
+    ):
+        raise ValueError("Historical replay receipt does not identify this source.")
+    return receipt
+
+
+def verify_historical(run, manifest_sha256):
+    # Only a small receipt crosses the process boundary. Source records stay in the
+    # original Store. The child has no operator-supplied code or receipt input.
+    with historical_source() as source, TemporaryFile() as receipt:
+        subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                "-c",
+                BOOTSTRAP,
+                str(source),
+                str(Path(__file__)),
+                "--historical-run",
+                str(run),
+                "--verify-manifest",
+                manifest_sha256,
+            ],
+            stdout=receipt,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=120,
         )
-        for ref in batch.audits:
-            audit = AuditReport.model_validate_json(store.read(ref))
-            if audit.processing_issues:
-                raise ValueError("BAT-003 does not compare incomplete publication recovery.")
-            tools = {
-                slot.tool_id: b64encode(store.read(slot.artifact)).decode("ascii")
-                for slot in audit.slots
-                if slot.artifact
-            }
-            print(
-                json.dumps(
-                    {
-                        "audit": audit.model_dump(mode="json"),
-                        "qualification": decisions[audit.audit_id].model_dump(mode="json"),
-                        "tools": tools,
-                    }
-                ),
-                file=stream,
+        receipt.seek(0)
+        return read_receipt(receipt, manifest_sha256)
+
+
+class HistoricalRecords:
+    """Read the exact bytes that the historical reader validated, within Store limits."""
+
+    def __init__(self, store, manifest_bytes):
+        self.store = store
+        self.bytes = len(manifest_bytes)
+
+    def read_bytes(self, reference, kind):
+        if reference["schema_version"] != "1.2" or reference["kind"] != kind:
+            raise ValueError("Unexpected historical artifact reference.")
+        # Adapt only the reference used to address Store.read. The original
+        # records and their serialized version pins remain intact.
+        ref = ArtifactRef.model_validate_json(
+            json.dumps(dict(reference, schema_version=DISCOVERY_SCHEMA))
+        )
+        self.bytes += ref.bytes
+        if self.bytes > RUN_CAP:
+            raise ValueError("Historical source exceeds the aggregate run limit.")
+        return self.store.read(ref)
+
+    def read(self, reference, kind):
+        return strict_json(
+            self.read_bytes(reference, kind), max_nodes=500_000, max_string=3 * 1024**2
+        )
+
+
+@contextmanager
+def private_ledger(path):
+    with directory(path.parent) as parent:
+        temporary = ".bat003-" + uuid4().hex
+        descriptor = os.open(
+            temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent
+        )
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as ledger:
+                yield ledger
+                ledger.flush()
+                os.fsync(ledger.fileno())
+            os.link(
+                temporary, path.name, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False
             )
+        finally:
+            os.unlink(temporary, dir_fd=parent)
 
 
 def opportunity_facts(rule):
@@ -89,7 +202,7 @@ def opportunity_facts(rule):
             row["reason"],
             row["opportunity"],
             tuple(
-                tuple((key, value) for key, value in ref.items() if key != "schema_version")
+                tuple(sorted((key, value) for key, value in ref.items() if key != "schema_version"))
                 for ref in row["evidence"]
             ),
         )
@@ -104,78 +217,94 @@ def preserve_matches(old, derived):
             raise ValueError("A historical opportunity or its evidence changed.")
 
 
-def compare(stream, input_path, ledger, source_revision):
-    from website_modernization.discovery.contracts import RunSettings
-    from website_modernization.discovery.workflow import configuration
-    from website_modernization.network import registry
+def compare(run, input_path, ledger_path, source_revision):
+    config_input = read_input(input_path)
+    with Store.open(run) as store:
+        raw = store._read(store.fd, "run.json", BATCH_CAP)
+        manifest_sha256 = sha256(raw).hexdigest()
+        manifest = strict_json(raw, max_nodes=10_000, max_string=4096)
+        receipt = verify_historical(run, manifest_sha256)
+        began = perf_counter()
+        old_config = manifest["config"]
+        rules = load_rules()
+        if (
+            manifest["schema_version"] != "1.2"
+            or old_config["schema_version"] != "1.2"
+            or old_config["rules_version"] != "1.1"
+            or old_config["rules_sha256"] != OLD_RULES
+            or (DISCOVERY_SCHEMA, rules.version) != ("1.3", "1.2")
+        ):
+            raise ValueError("Unexpected comparison policy pins.")
+        settings_payload = dict(old_config["settings"], schema_version=DISCOVERY_SCHEMA)
+        settings = RunSettings.model_validate_json(json.dumps(settings_payload))
+        config = configuration(config_input, settings, registry.load_manifest())
+        new_config = config.model_dump(mode="json")
+        changed = {
+            "schema_version",
+            "rules_version",
+            "rules_sha256",
+            "config_sha256",
+            "settings",
+            "environment",
+        }
+        if any(old_config[key] != new_config[key] for key in old_config.keys() - changed):
+            raise ValueError("Comparison requires identical input and unchanged observation pins.")
+        records = HistoricalRecords(store, raw)
+        batch = records.read(manifest["batch"], "batch")
+        expected_count = sum(EXPECTED.values())
+        if (
+            not 0 < expected_count <= 30
+            or len(batch["audits"]) != expected_count
+            or batch["input_records"] != expected_count
+            or batch["unique_valid"] != expected_count
+            or batch["outcomes"] != EXPECTED
+            or len(batch["candidates"]) != EXPECTED["CANDIDATE"]
+            or batch["dispositions"].get("reused_audit", 0) != 0
+        ):
+            raise ValueError("Historical run does not reconcile with the BAT-002 acceptance.")
+        derived_run = uuid5(
+            UUID(manifest["run_id"]), f"BAT-003/ED-002/{manifest_sha256}/{RULES_SHA256}"
+        )
+        with private_ledger(ledger_path) as ledger:
+            context = {
+                "source_manifest": manifest,
+                "source_manifest_sha256": manifest_sha256,
+                "historical_reader": BASE,
+                "comparison_revision": source_revision,
+                "comparison_config": new_config,
+                "derived_run_id": str(derived_run),
+            }
+            print(json.dumps(context), file=ledger)
+            aggregate = predict(records, batch, config, rules, derived_run, ledger)
+        return {
+            **aggregate,
+            "stage_a_seconds": receipt["replay_seconds"],
+            "stage_b_seconds": perf_counter() - began,
+        }
 
-    began = perf_counter()
-    source = json.loads(next(stream))
-    manifest = source["manifest"]
-    old_config = manifest["config"]
-    if (
-        source["source_reader"] != BASE
-        or manifest["schema_version"] != "1.2"
-        or old_config["rules_version"] != "1.1"
-        or old_config["rules_sha256"] != OLD_RULES
-        or (DISCOVERY_SCHEMA, load_rules().version) != ("1.3", "1.2")
-    ):
-        raise ValueError("Unexpected comparison policy pins.")
-    # Construct a distinct configuration from the matching source input and settings.
-    raw_input = input_path.read_bytes()
-    settings_payload = {
-        key: value for key, value in old_config["settings"].items() if key != "schema_version"
-    }
-    settings = RunSettings.model_validate_json(json.dumps(settings_payload))
-    config = configuration(raw_input, settings, registry.load_manifest())
-    new_config = config.model_dump(mode="json")
-    changed = {
-        "schema_version",
-        "rules_version",
-        "rules_sha256",
-        "config_sha256",
-        "settings",
-        "environment",
-    }
-    if any(old_config[key] != new_config[key] for key in old_config.keys() - changed):
-        raise ValueError("Comparison requires identical input and unchanged observation pins.")
 
+def predict(records, batch, config, rules, derived_run, ledger):
+    qualification_refs = {ref["identity"]: ref for ref in batch["qualifications"]}
     transitions, rule_changes, review_changes, missing_changes = (Counter() for _ in range(4))
     artifacts, canonical = Counter(), Counter()
     seen = set()
-    derived_run = uuid5(UUID(manifest["run_id"]), f"BAT-003/ED-002/{RULES_SHA256}")
-    context = {
-        "source_manifest": manifest,
-        "historical_reader": BASE,
-        "comparison_revision": source_revision,
-        "comparison_config": new_config,
-        "derived_run_id": str(derived_run),
-    }
-    print(json.dumps(context), file=ledger)
-    rules = load_rules()
-    for line in stream:
-        item = json.loads(line)
-        audit, old = item["audit"], item["qualification"]
+    for audit_ref in batch["audits"]:
+        audit = records.read(audit_ref, "audits")
         identifier = UUID(audit["audit_id"])
-        if (
-            identifier in seen
-            or len(seen) == 30
-            or (old["run_id"], old["audit_id"], old["config_sha256"], old["rules_sha256"])
-            != (manifest["run_id"], audit["audit_id"], old_config["config_sha256"], OLD_RULES)
-        ):
-            raise ValueError("Unexpected source audit provenance.")
+        if identifier in seen or audit["processing_issues"]:
+            raise ValueError("Unexpected or unsupported source audit.")
         seen.add(identifier)
-        results = {}
-        for slot in audit["slots"]:
-            if ref := slot["artifact"]:
-                tool = slot["tool_id"]
-                raw = b64decode(item["tools"][tool], validate=True)
-                if (len(raw), sha256(raw).hexdigest()) != (ref["bytes"], ref["sha256"]):
-                    raise ValueError("Original tool artifact integrity mismatch.")
-                result = checked_result(tool, raw)
-                if str(result.execution_id) != ref["identity"]:
-                    raise ValueError("Original tool execution reference mismatch.")
-                results[tool] = result
+        qualification_ref = qualification_refs[str(identifier)]
+        if audit["qualification"] != qualification_ref:
+            raise ValueError("Historical qualification membership does not reconcile.")
+        old = records.read(qualification_ref, "qualifications")
+        results = {
+            slot["tool_id"]: checked_result(
+                slot["tool_id"], records.read_bytes(slot["artifact"], "tools")
+            )
+            for slot in audit["slots"]
+            if slot["artifact"]
+        }
         revised = evaluate(
             derived_run,
             uuid5(derived_run, str(identifier)),
@@ -218,6 +347,8 @@ def compare(stream, input_path, ledger, source_revision):
             json.dumps(
                 {
                     "local_case_id": str(uuid5(derived_run, f"case/{identifier}")),
+                    "original_audit_ref": audit_ref,
+                    "original_qualification_ref": qualification_ref,
                     "original_audit": audit,
                     "original_qualification": old,
                     "derived_qualification": new,
@@ -241,27 +372,37 @@ def compare(stream, input_path, ledger, source_revision):
         "missing_reasons": sorted((*key, count) for key, count in missing_changes.items()),
         "canonical": sorted((*key, count) for key, count in canonical.items()),
         "t06_artifact_states": dict(artifacts),
-        "stage_a_seconds": source["replay_seconds"],
-        "stage_b_seconds": perf_counter() - began,
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--historical-run", type=Path)
+    parser.add_argument("--historical-run", type=Path, required=True)
     parser.add_argument("--source-input", type=Path)
     parser.add_argument("--ledger", type=Path)
-    parser.add_argument("--revision")
+    parser.add_argument("--verify-manifest", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.historical_run:
-        emit(args.historical_run, sys.stdout)
-    elif args.source_input and args.ledger and args.revision:
-        descriptor = os.open(args.ledger, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(descriptor, "w") as ledger:
-            aggregate = compare(sys.stdin, args.source_input, ledger, args.revision)
-        print(json.dumps(aggregate, indent=2))
-    else:
-        parser.error("Provide the historical run or the source input, private ledger and revision.")
+    try:
+        if args.verify_manifest and fullmatch(r"[a-f0-9]{64}", args.verify_manifest):
+            result = historical_replay(args.historical_run, args.verify_manifest)
+        elif args.source_input and args.ledger and args.verify_manifest is None:
+            runpy.run_path(str(ROOT / GUARD))
+            result = compare(
+                args.historical_run, args.source_input, args.ledger, comparison_revision()
+            )
+        else:
+            parser.error("Provide the original source input and a new private ledger path.")
+    except (
+        ValueError,
+        KeyError,
+        TypeError,
+        OSError,
+        ImportFailure,
+        subprocess.SubprocessError,
+    ) as err:
+        # Keep artifact identities and data out of CLI diagnostics.
+        sys.exit(f"BAT-003 comparison failed ({type(err).__name__}).")
+    print(json.dumps(result, indent=None if args.verify_manifest else 2))
 
 
 if __name__ == "__main__":
