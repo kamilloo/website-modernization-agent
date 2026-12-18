@@ -16,3 +16,6 @@ M07 accepted within verified offline/synthetic scope; [acceptance](../../evaluat
 ## ED-002 canonical coverage
 
 Qualification derives the exact origin plan from the validated audit identity and checks the corresponding T03 and independent T04 inventories. A fully evidenced in-plan canonical redirect can credit completion to its initiating HTTP or HTTPS probe. The report retains the actual terminal origin in the observations and attributes canonical terminal 5xx review there. R01/R02 evidence and review precedence remain part of the same decision. A negative decision requires secure completion of every planned initial probe, alongside the existing T06 and registry gates. [Qualification rules](../qualification-rules.md) · [Version compatibility](../discovery-recovery-compatibility.md).
+
+## Public website assessment policy refinement
+Eligible ordinary public website observations do not require an individual site-owner approval letter or owner contact. The operator's explicit `--allow-network` and resolver, existing bounded root plans, access restrictions, private outputs and technical safety checks remain unchanged. D02/D03 offline scoring and separate D06 pilot controls remain distinct. See [policy](../public-website-assessment-policy.md). No live execution is authorized by this specification.

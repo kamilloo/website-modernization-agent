@@ -15,7 +15,9 @@ All numeric limits are proposed starting assumptions.
 | NFR-009 | Pin dependencies and fingerprint snapshots after tests; review engine and data licences independently |
 | NFR-010 | Offline unit/integration fixtures and optional permitted live tests; CI runs tests without external network by default |
 | NFR-011 | Structured errors and partial results; resumable/idempotent runs proposed; explicit persistence failures |
-| NFR-012 | Public-source reuse and audit authorization policies documented; Polish privacy/direct marketing rules require independent legal verification before outreach |
+| NFR-012 | Document public-source read-only assessment and private data/rights policy: individual website-owner authorization or outreach is not a prerequisite for eligible public assessment; preserve operator opt-in, access conditions, scoped D06 plan approval and privacy/rights review. Polish privacy/direct marketing rules require independent legal verification before outreach |
 | NFR-013 | Separate observed facts, inference, assumptions and unknowns; no unsupported financial promises |
 
 Security test gate before processing arbitrary external inputs. Public visibility is not consent for unlimited collection or commercial contact.
+
+See [public website assessment policy](../specifications/public-website-assessment-policy.md) for distinctions between public assessment, D06 engineering verification and nonpublic/marketing activities. Individual owner permission is not a blanket project gate; existing network safeguards remain mandatory.
