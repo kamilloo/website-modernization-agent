@@ -157,7 +157,7 @@ Technology analyzes a previously saved private `wma http` result offline. Findin
 uv run wma discover --input input/website_groups.example.json --output-dir output/discovery
 ```
 
-Discovery runs offline by default. It imports grouped or flat JSON or CSV, validates each eligible occurrence and retains its group membership. It writes one private run directory, including decisions for invalid, unresolved, duplicate and out-of-scope occurrences. For an authorized assessment, supply both `--allow-network` and `--resolver IP`. The shipped NASK mapping remains unverified and blocks registry access before DNS.
+Discovery runs offline by default. It imports grouped or flat JSON or CSV, validates each eligible occurrence and retains its group membership. It writes one private run directory, including decisions for invalid, unresolved, duplicate and out-of-scope occurrences. For eligible ordinary public read-only assessment, individual website-owner authorization is not a project prerequisite; the operator must explicitly supply both `--allow-network` and `--resolver IP` and follow the [public website assessment policy](docs/specifications/public-website-assessment-policy.md). The shipped NASK mapping remains unverified and blocks registry access before DNS.
 
 Use a new or empty operator-owned output directory. Reports are private and may reference sensitive source URLs and HTTP captures stored within the run. The defaults are 180 seconds per website and 1800 seconds per batch. Only a `CANDIDATE` decision produces a candidate report. The batch also retains review, negative and insufficient-data outcomes.
 

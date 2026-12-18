@@ -1,0 +1,33 @@
+# Public website assessment and private evaluation data policy
+
+Status: proposed policy refinement for independent review and owner acceptance. This document distinguishes third-party website-owner permission from the project operator's network opt-in and separate engineering/release decisions. It does not execute or authorize a live run or release.
+
+## PWA-01 — Ordinary public website assessment
+
+The Poland-only Track A workflow may assess publicly accessible website observations for modernization qualification and independent D02/D03 evaluation without collecting individual website-owner consent, authorization letters or contacting each website owner as a project prerequisite. This covers ordinary read-only public DNS records, bounded root HTTP/HTTPS retrieval and in-plan redirects, standard TLS observations, and offline technology inference from retained eligible HTML. It does not include automated outreach, crawling, login, form submission, vulnerability probing, credential use, bypassing access controls, or modifications to target infrastructure.
+
+The user/operator explicitly enables network operation using the existing network opt-in and configured resolver. Default offline operation, public-address validation, fresh resolution proof, peer/TLS checks, allowed ports, exact tool/hop boundaries, time/body/batch budgets, sequential pacing, no retry expansion, and access restriction handling remain mandatory. No change to code, policy pins, resolver, qualification, registry or resource limits follows from this documentation. Public accessibility is not unrestricted permission for any operation or reuse: respect applicable access conditions, restrictions and source/retention rights; stop or exclude when uncertain. This project rule is not a legal determination.
+
+## PWA-02 — Three distinct scopes
+
+| Activity | Website-owner permission requirement | Project control |
+|---|---|---|
+| Ordinary public assessment and D02/D03 public observations | No individual authorization letter or outreach prerequisite for eligible public read-only operations; source/access and reuse basis recorded | Operator network opt-in; reviewed ordinary collection procedure and existing safeguards |
+| D06 controlled engineering pilot | Ordinary public-only targets do not require individual owner letters; owner-controlled infrastructure or actual permission is necessary for nonpublic/privileged evidence, special test arrangements or access outside the public-only scope (no such additional target operations permitted by current pilot) | Separate exact-plan approval by project operator/reviewer; maximum five scoped hostnames; existing harness and explicit approval/digest/network checks unchanged |
+| Confidential, nonpublic or restricted data, privileged access, named marketing examples or outreach | Do not assume permission or rights; excluded from public-only assessment; separate rights/permission and applicable review if pursued | Separate decision outside this policy; no outreach or named publication authorized |
+
+D06 is a deliberately constrained engineering validation procedure, not high-volume dataset acquisition or prospect discovery. Public assessment does not waive D06 pilot evidence or CR-M05-011. The project owner's execution approval is not third-party site-owner authorization. This distinction applies prospectively after approval of this policy; historical acceptance records remain at their actual scope.
+
+## PWA-03 — Dataset acquisition and independence
+
+Select new public sites through neutral recruitment from public sources, or use eligible existing captures; no mandatory owner contact. Retain the source/access basis privately (e.g. classified public root observation under this policy and applicable restrictions), reference method and capture time, data reuse/retention basis, case ID and family. Record actual additional permissions only if applicable; never invent consent. The existing `Case.rights_ref` identifies this private source/access and rights record, not necessarily a permission letter. For nonpublic/customer-supplied data, retain appropriate consent/rights evidence; exclude when unavailable.
+
+D02 requires >=40 independently adjudicated usable T06 captures; D03 >=30 independently adjudicated usable integrated cases across all five outcomes. Retain proposed strata, documented overlap, prior development/family/near-duplicate exclusions, independent label freeze and exact evidence/policy digests. Source selection and independent labels precede predictions. No fabricated WMA envelopes, reference truth or permission. Public listings cannot substitute for required authentic T03/T06 or discovery artifacts. Unsupported inputs remain blocked; any evidence-import or collection adapter requires separate design and review. Use the existing verified evaluator offline; no network during scoring or replay. [Protocol](../evaluation/m08-independent-evaluation.md) · [Templates](../evaluation/m08-templates/README.md).
+
+## PWA-04 — Private target identity and public results
+
+The operator retains original domains, URLs, necessary observations, hashes, case mappings, reference labels, source/access records and discrepancy evidence only in the private controlled evaluation/run directory (0700 directories and 0600 files). Minimize data, redact secrets and personal contact details, apply a documented retention/deletion policy. Do not commit domain names, target URLs, private capture hashes, individual results, contact details, raw customer reports or raw captures to GitHub. Repository deliverables are policies, synthetic examples, schemas, code and sanitized aggregate counts/metrics; avoid small-cell disclosure and review before publication. No named business publication, owner correspondence or commercial outreach under this policy. Keeping data private is a privacy control, not a substitute for applicable access or reuse conditions.
+
+## PWA-05 — Preserved gates and verification
+
+All M08 independent, controlled live verification, operational, distribution-rights/licensing, security, manual comparison and release gates remain open. CR-M06-008 OPEN; NASK access disabled, unverified manifest and empty production quota mapping; no RDAP/WHOIS fallback. CR-M05-011 OPEN. Default offline CI, existing D06 exact-plan execution approval, no network tests or actual collection in this documentation revision, no release V0.1. No changes to tool or evaluator schemas, code, qualification predicates or network controls. A separately reviewed collection execution plan may follow policy acceptance; no general legal compliance or operational readiness claim.

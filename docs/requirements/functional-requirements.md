@@ -35,3 +35,6 @@ M06 FR-010 and FR-011 implementation and verification are mapped in the [M06 req
 ## M07 implementation traceability
 
 UC-001 composes the accepted M02–M06 source and tools for FR-001 and FR-003/006–011. The sequential workflow and occurrence index cover FR-002/004/005. Scoped qualification, private audit/candidate/group/batch reporting and offline replay cover FR-012–016. The draft implementation report maps these requirements and security controls to the M07 test catalogue. Independent technical review and human acceptance are pending. [M07 traceability](../evaluation/m07-implementation.md).
+
+## Public assessment scope refinement
+FR-007–009 and FR-011–016 support ordinary bounded read-only public website assessment and D02/D03 observations without individual site-owner authorization letters or outreach as a project prerequisite. No expansion of allowed operations or implementation is implied. See [public assessment policy](../specifications/public-website-assessment-policy.md); default-off network and D06 separate plan controls remain unchanged.
