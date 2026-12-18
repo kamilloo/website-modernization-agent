@@ -331,7 +331,7 @@ class Boundary:
         return self.stack.__exit__(*args)
 
 
-def certificate_fixture(tmp_path, kind="trusted", hostname=HOST, *, now=None):
+def certificate_fixture(tmp_path, kind="trusted", hostname=HOST, *, now=None, additional_hosts=()):
     now = now or datetime.now(UTC)
     ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "WMA synthetic root")])
     ca_key = ec.generate_private_key(ec.SECP256R1())
@@ -368,7 +368,10 @@ def certificate_fixture(tmp_path, kind="trusted", hostname=HOST, *, now=None):
         .not_valid_before(before)
         .not_valid_after(after)
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-        .add_extension(x509.SubjectAlternativeName([x509.DNSName(san)]), critical=False)
+        .add_extension(
+            x509.SubjectAlternativeName([x509.DNSName(name) for name in (san, *additional_hosts)]),
+            critical=False,
+        )
         .add_extension(x509.ExtendedKeyUsage([x509.oid.ExtendedKeyUsageOID.SERVER_AUTH]), False)
     )
     leaf = builder.sign(leaf_key if self_signed else ca_key, hashes.SHA256())

@@ -10,11 +10,11 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 from ..models.evidence import EvidenceType, VerificationStatus
-from ..models.http import HTTPProbe, HTTPResult
+from ..models.http import REDIRECT_CODES, HTTPProbe, HTTPResult
 from ..models.registration import RegistrationToolResult, expiry_facts, reported_facts
 from ..models.technology import TechnologyToolResult
 from ..models.tls import TLSResult
-from ..models.web import ProbeStatus, web_hosts
+from ..models.web import WEB_SCHEMES, ProbeStatus, WebOrigin, web_hosts
 from .contracts import (
     RULES,
     EvidenceRef,
@@ -30,12 +30,12 @@ from .contracts import (
 )
 from .observations import EvidenceIndex, Result, evidence_reference
 
-RULES_SHA256 = "f99e01a0deda02d7ff98316c69ea4075f67e12eab3cd61aaf2e8a76d3b32349e"
+RULES_SHA256 = "3c9fbde134a96f796693948fb0b22e3ab6995fe5ac23613dcf33c6870fc5dc3b"
 
 
 class RuleConfig(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
-    version: Literal["1.1"]
+    version: Literal["1.2"]
     rules: tuple[RuleID, ...]
     renewal_window_seconds: Literal[2592000]
     legacy_version_policy: None
@@ -44,7 +44,7 @@ class RuleConfig(BaseModel):
 
 
 def load_rules() -> RuleConfig:
-    raw = files(__package__).joinpath("rules-v1.1.json").read_bytes()
+    raw = files(__package__).joinpath("rules-v1.2.json").read_bytes()
     if sha256(raw).hexdigest() != RULES_SHA256:
         raise ValueError("Rule manifest integrity check failed.")
     rules = RuleConfig.model_validate_json(raw)
@@ -185,24 +185,71 @@ def chain_refs(index: EvidenceIndex | None, probe: HTTPProbe) -> tuple[EvidenceR
     return refs + summary if summary else ()
 
 
-def https_refs(index: EvidenceIndex | None, probe: HTTPProbe) -> tuple[EvidenceRef, ...]:
-    if not probe.hops:
+def planned_chain_refs(
+    index: EvidenceIndex | None, probe: HTTPProbe, origins: frozenset[WebOrigin]
+) -> tuple[EvidenceRef, ...]:
+    """Resolve the actual path and trust of a followed, in-plan terminal response."""
+    if index is None or not probe.hops:
         return ()
-    hop = probe.hops[-1]
-    if hop.tls_verified is not True or not hop.origin.startswith("https:"):
+    last = probe.hops[-1]
+    if (
+        probe.initial_origin not in origins
+        or probe.initial_origin != f"{probe.scheme}://{probe.hostname}"
+        or probe.hops[0].origin != probe.initial_origin
+        or probe.redirect_outcome != ("followed" if len(probe.hops) > 1 else "not_redirected")
+        or probe.downgrade is not (False if len(probe.hops) > 1 else None)
+        or (probe.final_origin, probe.final_status_code) != (last.origin, last.status_code)
+        or last.redirect_target is not None
+        or last.status_code is None
+        or last.status_code in REDIRECT_CODES
+        or len({hop.url_id for hop in probe.hops}) != len(probe.hops)
+        or any(hop.origin not in origins for hop in probe.hops)
+    ):
         return ()
-    trust = observed(
-        index,
-        "http.tls_verified",
-        True,
-        hop.origin,
-        hop.observed_at,
-        probe=probe.probe_id,
-        observation=hop.hop_id,
-        verified=True,
-    )
-    status = status_refs(index, probe)
-    return trust + status if trust and status else ()
+    for hop, following in zip(probe.hops, probe.hops[1:]):
+        if (
+            hop.status_code not in REDIRECT_CODES
+            or hop.redirect_target != following.origin
+            or hop.error is not None
+            or (hop.origin.startswith("https:") and following.origin.startswith("http:"))
+        ):
+            return ()
+    path = chain_refs(index, probe)
+    if not path:
+        return ()
+    if len(probe.hops) > 1:
+        summary = next(item for item in index.evidence if item.evidence_id == path[-1].evidence_id)
+        if set(summary.supporting_evidence_ids) != {ref.evidence_id for ref in path[:-1]}:
+            return ()
+    for hop in probe.hops:
+        if hop.origin.startswith("https:"):
+            trust = observed(
+                index,
+                "http.tls_verified",
+                True,
+                hop.origin,
+                hop.observed_at,
+                probe=probe.probe_id,
+                observation=hop.hop_id,
+                verified=True,
+            )
+            if hop.tls_verified is not True or not trust:
+                return ()
+            path += trust
+    return path
+
+
+def secure_completion_refs(
+    index: EvidenceIndex | None, probe: HTTPProbe, origins: frozenset[WebOrigin]
+) -> tuple[EvidenceRef, ...]:
+    if (
+        probe.status != ProbeStatus.COMPLETE
+        or not successful(probe.final_status_code)
+        or not probe.final_origin
+        or not probe.final_origin.startswith("https:")
+    ):
+        return ()
+    return planned_chain_refs(index, probe, origins)
 
 
 @dataclass(frozen=True)
@@ -213,7 +260,11 @@ class WebObservations:
     tls_evidence: EvidenceIndex | None
 
     def assess(
-        self, host: str, reviews: list[tuple[RuleID, ScopedRule]] | None = None
+        self,
+        host: str,
+        reviews: list[tuple[RuleID, ScopedRule]] | None = None,
+        *,
+        completions: dict[UUID, tuple[EvidenceRef, ...]] | None = None,
     ) -> dict[RuleID, ScopedRule]:
         probes = tuple(p for p in self.http.probes if p.hostname == host) if self.http else ()
         plain = next((p for p in probes if p.scheme == "http"), None)
@@ -265,20 +316,11 @@ class WebObservations:
                     kind=EvidenceType.INFERRED,
                 )
         working_http: tuple[EvidenceRef, ...] = ()
-        redirect: tuple[EvidenceRef, ...] = ()
         if plain and successful(plain.final_status_code):
             if all(hop.origin == plain.initial_origin for hop in plain.hops) and (
                 len(plain.hops) == 1 or plain.status == ProbeStatus.COMPLETE
             ):
                 working_http = chain_refs(self.http_evidence, plain)
-            elif (
-                plain.status == ProbeStatus.COMPLETE
-                and plain.downgrade is False
-                and all(host_of(hop.origin) == host for hop in plain.hops)
-            ):
-                chain = chain_refs(self.http_evidence, plain)
-                secure_final = https_refs(self.http_evidence, plain)
-                redirect = chain + secure_final if chain and secure_final else ()
         # Include verified redirect connections and connections from another planned probe.
         # A chain that leaves the plan cannot establish trust for an in-scope hostname.
         planned = (
@@ -394,8 +436,15 @@ class WebObservations:
                 state="matched",
                 opportunity="https_redirect_configuration",
             )
-        elif redirect:
-            r03 = scoped(host, "verified_https_redirect", redirect, state="not_matched")
+        elif plain and completions and (redirect := completions[plain.probe_id]):
+            cross_host = any(host_of(hop.origin) != host for hop in plain.hops)
+            r03 = scoped(
+                host,
+                "verified_canonical_https_redirect" if cross_host else "verified_https_redirect",
+                redirect,
+                state="not_matched",
+                origin=plain.initial_origin if cross_host else None,
+            )
         if reviews is not None:
             for probe in probes:
                 if probe.downgrade:
@@ -621,6 +670,8 @@ def evaluate(
     rules: RuleConfig,
     registry_policy_reason: str | None = None,
 ) -> Qualification:
+    if config.rules_sha256 != RULES_SHA256 or rules.version != config.rules_version:
+        raise ValueError("Unsupported pinned qualification rules.")
     scopes: dict[RuleID, tuple[ScopedRule, ...]] = {}
     limitations = [
         "legacy_version_policy_unavailable",
@@ -642,11 +693,31 @@ def evaluate(
         )
         tls = tls_result.data if tls_result and isinstance(tls_result.data, TLSResult) else None
         hosts = web_hosts(host, domain)
+        plan = tuple(f"{name}://{hostname}" for hostname in hosts for name in WEB_SCHEMES)
+        origins: frozenset[WebOrigin] = frozenset(plan)
+        if http and (
+            (http.hostname, http.registrable_domain) != (host, domain)
+            or tuple(p.initial_origin for p in http.probes) != plan
+        ):
+            http = None
+        if tls and (
+            (tls.hostname, tls.registrable_domain) != (host, domain)
+            or tuple(p.hostname for p in tls.probes) != hosts
+        ):
+            tls = None
         web = WebObservations(
             http, tls, EvidenceIndex.from_result(http_result), EvidenceIndex.from_result(tls_result)
         )
+        completions = (
+            {
+                probe.probe_id: secure_completion_refs(web.http_evidence, probe, origins)
+                for probe in http.probes
+            }
+            if http
+            else {}
+        )
         reviews: list[tuple[RuleID, ScopedRule]] = []
-        per_host = [web.assess(name, reviews) for name in hosts]
+        per_host = [web.assess(name, reviews, completions=completions) for name in hosts]
         for rule in RULES:
             scopes[rule] = tuple(item[rule] for item in per_host if rule in item)
         for rule, review in reviews:
@@ -654,6 +725,26 @@ def evaluate(
         external = []
         if http:
             for probe in http.probes:
+                if (
+                    probe.final_origin
+                    and probe.final_status_code
+                    and probe.final_status_code >= 500
+                    and any(
+                        hop.origin not in {f"http://{probe.hostname}", f"https://{probe.hostname}"}
+                        for hop in probe.hops
+                    )
+                    and (refs := planned_chain_refs(web.http_evidence, probe, origins))
+                ):
+                    scopes["R05"] += (
+                        scoped(
+                            host_of(probe.final_origin),
+                            "observed_canonical_terminal_5xx_recheck_required",
+                            refs,
+                            state="matched",
+                            review=True,
+                            origin=probe.final_origin,
+                        ),
+                    )
                 for hop in probe.hops:
                     if hop.redirect_target and host_of(hop.redirect_target) not in hosts:
                         refs = observed(
@@ -708,13 +799,7 @@ def evaluate(
                 for rule in ("R01", "R02", "R03")
             )
             and not any(p.final_status_code and p.final_status_code >= 500 for p in http.probes)
-            and all(
-                https_refs(web.http_evidence, p)
-                and p.final_origin == p.initial_origin
-                and successful(p.final_status_code)
-                for p in http.probes
-                if p.scheme == "https"
-            )
+            and all(completions.values())
         ):
             outcome = "NOT_QUALIFIED"
     ordered = []
