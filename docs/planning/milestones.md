@@ -137,3 +137,6 @@ Preserve CR-M03-005 measured six-host closure; CR-M04-007 plain DNS and scoped C
 
 ## Experience-driven development (proposal)
 [Track A development roadmap](experience-driven-development.md) · [ED-001 scoped exploratory investigation acceptance](../evaluation/ed-001-acceptance.md) · [BAT-003 offline comparison](../evaluation/bat-003-comparative-protocol.md). This work does not change M08 milestone acceptance or the release gates. ED-002 and ED-003 require separate implementation approval and review; no live tests or registry enablement authorized.
+
+## ED-002 scoped acceptance — 2026-12-18
+ED-002 accepted at `1abb9c11f9a7999ae197266c3779a9e04eb062df` and merged via PR #9 at `a4321c142b7fe5942cef6cd53236e18c6ee09470`. CR-ED002-001/002/003 closed within verified offline/synthetic scopes; ED-001-F01 engineering remediation accepted. Discovery 1.3/rules 1.2; BAT-003 A/B implementer-reported; independent discrepancy adjudication and stage C pending. [Acceptance](../evaluation/ed-002-acceptance.md) · [ED-003 next task](../tasks/ED-003-codex-task.md). No change to full M08 OPEN, D02/D03/D06/D07, CR-M06-008, disabled NASK, rights/licensing, operational and release restrictions. No live execution or release authorized.
