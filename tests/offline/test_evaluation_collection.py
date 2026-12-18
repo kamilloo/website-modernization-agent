@@ -1,0 +1,351 @@
+"""Guarded synthetic end-to-end coverage of ordinary evaluation collection."""
+
+import json
+import shutil
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from pathlib import Path
+
+import pytest
+from discovery_cases import HOST, page, redirect
+from test_discovery import fake_resolvers
+from test_m08 import plan_document
+from test_m08_corrections import dump
+from web_smoke import Boundary, Clock, Resolver, Wire, certificate_fixture
+
+from website_modernization import evaluation_collection as collection
+from website_modernization import evaluation_replay
+from website_modernization.discovery import workflow
+from website_modernization.discovery.store import Store
+from website_modernization.models.dns import RecordType
+from website_modernization.network.budget import Budget
+from website_modernization.network.pilot import PilotStop, active
+
+
+def documents(tmp_path, **overrides):
+    output = tmp_path / "intake"
+    output.mkdir(mode=0o700)
+    document = plan_document(
+        purpose=collection.PURPOSE,
+        market="PL",
+        case_id="synthetic",
+        output=str(output),
+        implementation_sha256=collection.implementation_sha256(),
+        evaluation_policy_pins=collection.policy_pins(),
+    )
+    document.update(overrides)
+    plan = tmp_path / "plan"
+    approval = tmp_path / "approval"
+    plan_ref = dump(plan, document)
+    dump(
+        approval,
+        {
+            "purpose": collection.PURPOSE,
+            "plan_sha256": plan_ref["sha256"],
+            "revision": document["revision"],
+            "authorization_id": "synthetic",
+            "reviewer": "synthetic",
+        },
+    )
+    return plan, approval, output
+
+
+class BoundedResolver(Resolver):
+    def __init__(self, address="8.8.8.8"):
+        super().__init__()
+        self.address = address
+        self.transactions = []
+
+    def query(self, question, config, budget, *, allow_network=False):
+        restriction = active.get()
+        assert restriction is not None
+        restriction.dns(question.qname, question.qtype, config, budget, False)
+        self.transactions.append(question.qname)
+        if question.qtype == RecordType.A:
+            self.answers.append([self.address])
+        return super().query(question, config, budget, allow_network=allow_network)
+
+
+@pytest.fixture
+def boundary_setup(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(collection, "monotonic", clock)
+    monkeypatch.setattr(collection, "sleep", clock.advance)
+
+    def prohibited(*_args, **_kwargs):
+        pytest.fail("T05 must never dispatch")
+
+    monkeypatch.setattr(workflow.RegistrationChecker, "execute", prohibited)
+    return clock
+
+
+def test_preflight_has_no_side_effects(tmp_path):
+    plan, approval, output = documents(tmp_path)
+    assert collection.collect(plan) is None
+    with pytest.raises(ValueError, match="opt-in"):
+        collection.collect(plan, approval)
+    with pytest.raises(ValueError, match="approval"):
+        collection.collect(plan, allow_network=True)
+    plan.write_bytes(plan.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="pins differ"):
+        collection.collect(plan, approval, allow_network=True)
+    assert not list(output.iterdir())
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"resolver": {"address": "127.0.0.1"}},
+        {"hosts": [HOST, "other.example.pl"]},
+        {"questions": []},
+        {"evaluation_policy_pins": "1" * 64},
+        {"seconds": 601},
+        {"connections": 25},
+        {"transactions": 121},
+        {"application_response_bytes": 24 * 1024 * 1024 + 1},
+    ],
+)
+def test_invalid_plan_fails_closed(tmp_path, overrides):
+    plan, _, output = documents(tmp_path, **overrides)
+    with pytest.raises(ValueError):
+        collection.collect(plan)
+    assert not list(output.iterdir())
+
+
+@pytest.mark.parametrize("private_object", ["plan", "approval", "output"])
+def test_permissions_required_before_io(tmp_path, private_object):
+    plan, approval, output = documents(tmp_path)
+    {"plan": plan, "approval": approval, "output": output}[private_object].chmod(0o755)
+    with pytest.raises((ValueError, OSError)):
+        collection.collect(plan, approval, allow_network=True)
+    assert not list(output.iterdir())
+
+
+@pytest.mark.parametrize(
+    ("response", "reason"),
+    [
+        (redirect("https://other.example.pl/"), "destination_outside_scope"),
+        (redirect(f"https://{HOST}/outside"), "http_path_outside_scope"),
+        (page(status=401), "access_restricted"),
+        (page(status=403), "access_restricted"),
+        (page(status=429), "access_restricted"),
+        (page(status=451), "access_restricted"),
+    ],
+)
+def test_first_restricted_hop_stops(tmp_path, monkeypatch, boundary_setup, response, reason):
+    plan, approval, output = documents(tmp_path)
+    resolver = BoundedResolver()
+    fake_resolvers(monkeypatch, resolver)
+    with Boundary([Wire(response)]) as sockets, pytest.raises(PilotStop, match=reason):
+        collection.collect(plan, approval, allow_network=True)
+    assert len(sockets.sockets) == 1
+    assert not (output / "receipt.json").exists()
+    with pytest.raises(OSError, match="empty private"):
+        collection.collect(plan, approval, allow_network=True)
+    assert active.get() is None
+
+
+@pytest.mark.parametrize(
+    ("overrides", "reason", "connections"),
+    [
+        ({"transactions": 1}, "dns_budget", 0),
+        ({"application_response_bytes": 65536}, "response_byte_budget", 0),
+        ({"connections": 1}, "connection_budget", 1),
+        ({"seconds": 1}, "pacing_budget|elapsed_budget", 1),
+    ],
+)
+def test_attempt_budgets_have_no_retry_expansion(
+    tmp_path, monkeypatch, boundary_setup, overrides, reason, connections
+):
+    plan, approval, output = documents(tmp_path, **overrides)
+    resolver = BoundedResolver()
+    fake_resolvers(monkeypatch, resolver)
+    with Boundary([Wire(connect_error=ConnectionRefusedError())] * connections) as sockets:
+        with pytest.raises(PilotStop, match=reason):
+            collection.collect(plan, approval, allow_network=True)
+    assert len(sockets.sockets) == connections
+    if reason in {"dns_budget", "response_byte_budget"}:
+        assert len(resolver.transactions) == (1 if reason == "dns_budget" else 0)
+    assert not (output / "receipt.json").exists()
+
+
+def test_scope_and_transaction_hooks(tmp_path, boundary_setup):
+    plan_path, _, _ = documents(tmp_path, transactions=2)
+    plan, _ = collection.load(plan_path, collection.CollectionPlan)
+    budget = Budget.start(plan.seconds, boundary_setup)
+    session = collection.CollectionSession(
+        plan, budget, collection._now, boundary_setup.advance, lambda _event: None
+    )
+    with pytest.raises(PilotStop, match="dns_outside_scope"):
+        session.dns(
+            f"{HOST}.", "A", plan.resolver.model_copy(update={"address": "8.8.8.8"}), budget, False
+        )
+    with pytest.raises(PilotStop, match="alias_outside_scope"):
+        session.alias("unexpected.example.pl.", "A")
+    with pytest.raises(PilotStop, match="connection_outside_scope"):
+        session.connect("8.8.8.8", 8080, budget)
+    session.dns(f"{HOST}.", "A", plan.resolver, budget, False)
+    session.dns(f"{HOST}.", "A", plan.resolver, budget, True)
+    with pytest.raises(PilotStop, match="dns_budget"):
+        session.dns(f"{HOST}.", "AAAA", plan.resolver, budget, False)
+    assert session.dns_attempts == 2
+
+
+def test_nonpublic_resolution_never_dials(tmp_path, monkeypatch, boundary_setup):
+    plan, approval, output = documents(tmp_path)
+    fake_resolvers(monkeypatch, BoundedResolver("127.0.0.1"))
+    with Boundary([]) as sockets, pytest.raises(PilotStop, match="destination_authorization"):
+        collection.collect(plan, approval, allow_network=True)
+    assert not sockets.sockets and not (output / "receipt.json").exists()
+
+
+def test_preflight_expired_window(tmp_path):
+    now = datetime.now(UTC)
+    plan, approval, output = documents(
+        tmp_path,
+        starts_at=(now - timedelta(minutes=2)).isoformat(),
+        expires_at=(now - timedelta(minutes=1)).isoformat(),
+    )
+    with pytest.raises(ValueError, match="outside the approved window"):
+        collection.collect(plan, approval, allow_network=True)
+    assert not list(output.iterdir())
+
+
+def test_persistence_fault_stops_before_later_tools(tmp_path, monkeypatch, boundary_setup):
+    plan, approval, output = documents(tmp_path)
+    fake_resolvers(monkeypatch, BoundedResolver())
+    original = Store.write
+
+    def write(self, kind, identity, model, tool_id=None, **options):
+        if tool_id == "T03":
+            raise OSError("synthetic ENOSPC")
+        return original(self, kind, identity, model, tool_id, **options)
+
+    monkeypatch.setattr(Store, "write", write)
+    ca, trusted, _ = certificate_fixture(tmp_path, hostname=HOST)
+    with Boundary([Wire(page()), Wire(page(), context=trusted)], ca) as sockets:
+        with pytest.raises(OSError, match="ENOSPC"):
+            collection.collect(plan, approval, allow_network=True)
+    assert len(sockets.sockets) == 2 and not (output / "receipt.json").exists()
+    manifest = next((output / "discovery").glob("*/run.json"))
+    assert json.loads(manifest.read_bytes())["batch"] is None
+    assert active.get() is None
+
+
+def _copy_ref(source: Path, destination: Path):
+    raw = source.read_bytes()
+    destination.write_bytes(raw)
+    destination.chmod(0o600)
+    return {"name": destination.name, "bytes": len(raw), "sha256": sha256(raw).hexdigest()}
+
+
+@pytest.mark.parametrize("dataset", ["M08-D02", "M08-D03"])
+def test_intake_passes_verified_scorer(tmp_path, monkeypatch, boundary_setup, dataset):
+    ca, trusted, _ = certificate_fixture(tmp_path, hostname=HOST)
+    monkeypatch.setattr(
+        evaluation_replay, "trust_bundle", lambda: (ca, "synthetic", sha256(ca).hexdigest())
+    )
+    plan, approval, output = documents(tmp_path)
+    fake_resolvers(monkeypatch, BoundedResolver())
+    html = b'<meta name="generator" content="WordPress 6.7.1">'
+    attempts = []
+
+    class TimestampedWire(Wire):
+        def connect(self, address):
+            attempts.append(boundary_setup())
+            super().connect(address)
+
+    wires = [
+        TimestampedWire(page(html)),
+        TimestampedWire(page(status=204), context=trusted),
+        TimestampedWire(context=trusted),
+    ]
+    with Boundary(wires, ca):
+        result = collection.collect(plan, approval, allow_network=True)
+    assert result is not None and result.connection_attempts == 3 and result.dns_attempts > 0
+    assert attempts == [0, 2, 4]
+    assert all(
+        path.stat().st_mode & 0o777 == (0o700 if path.is_dir() else 0o600)
+        for path in output.rglob("*")
+    )
+    root = tmp_path / "score"
+    root.mkdir(mode=0o700)
+    run = output / "discovery" / result.run_id
+    audit = json.loads((run / "audits" / f"{result.audit_id}.json").read_bytes())
+    assert audit["slots"][4]["state"] == "skipped" and audit["slots"][4]["artifact"] is None
+    d02 = dataset == "M08-D02"
+    if d02:
+        assert result.t03 and result.t06
+        capture = _copy_ref(run / "tools" / f"{result.t03.identity}.json", root / "input")
+        t06 = _copy_ref(run / "tools" / f"{result.t06.identity}.json", root / "result")
+        assert capture["sha256"] == result.t03.sha256
+        assert t06["sha256"] == result.t06.sha256
+        source = {"kind": "capture", "result": t06}
+    else:
+        capture = _copy_ref(output / "input.json", root / "input")
+        shutil.copytree(run, root / run.name)
+        assert capture["sha256"] == result.input_sha256
+        source = {
+            "kind": "discovery",
+            "run_id": result.run_id,
+            "audit_id": result.audit_id,
+            "manifest_sha256": result.run_manifest_sha256,
+        }
+    label = dump(
+        root / "label",
+        {
+            "reference": "synthetic",
+            "rationale": "Known fixture bytes and root response plan.",
+            "facts": {},
+            "unobservable": [],
+            "eligible": [],
+            "technology": ["wordpress"] if d02 else [],
+            "technology_unobservable": [],
+            "qualification": None if d02 else "CANDIDATE",
+        },
+    )
+    now = datetime.now(UTC).isoformat()
+    manifest = dump(
+        root / "manifest.json",
+        {
+            "dataset": dataset,
+            "version": "fixture",
+            "frozen_at": now,
+            "reviewer": "fixture",
+            "policy_pins": result.evaluation_policy_pins,
+            "regression_input_hashes": ["a" * 64],
+            "regression_families": ["development"],
+            "cases": [
+                {
+                    "case_id": "one",
+                    "stratum": "fixture",
+                    "source_family": "new",
+                    "rights_ref": "fixture",
+                    "captured_at": now,
+                    "input": capture,
+                    "label": label,
+                    "audit_id": None if d02 else result.audit_id,
+                }
+            ],
+        },
+    )
+    sources = dump(
+        root / "verified-sources.json",
+        {
+            "manifest_sha256": manifest["sha256"],
+            "cases": {"one": source},
+        },
+    )
+    report = evaluation_replay.assess_verified(root, manifest["sha256"], sources["sha256"])
+    assert report["prediction_mode"] == "verified_artifacts"
+    assert report["denominators"]["evaluable_cases"] == 1
+    assert not report["minimum_met"]
+    if d02:
+        assert report["technology_micro"]["tp"] == 1
+        tampered = root / "result"
+    else:
+        assert report["qualification_agreement"] == 1
+        tampered = root / run.name / "run.json"
+    tampered.write_bytes(tampered.read_bytes()[:-1] + b" ")
+    with pytest.raises(ValueError, match="integrity"):
+        evaluation_replay.assess_verified(root, manifest["sha256"], sources["sha256"])

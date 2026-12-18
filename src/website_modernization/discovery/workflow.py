@@ -194,7 +194,10 @@ class Discovery:
         clock: Callable[[], float],
         wait: Callable[[float], None],
         started: float,
+        *,
+        dispatch_registration: bool = True,
     ) -> None:
+        self.dispatch_registration = dispatch_registration
         self.store = store
         self.manifest = manifest
         self.registry_manifest = registry_manifest
@@ -318,7 +321,9 @@ class Discovery:
         else:
             decision = self.coordinator.enter(audit_id, self.registry_manifest, domain)
             result = None
-            if decision.reason in {
+            if not self.dispatch_registration:
+                slot = _skip("T05", decision.reason)
+            elif decision.reason in {
                 "registry_reserved",
                 "registry_access_unverified",
                 "unsupported_registry",
@@ -694,12 +699,15 @@ def discover(
     *,
     clock: Callable[[], float] = monotonic,
     wait: Callable[[float], None] = sleep,
+    dispatch_registration: bool = True,
 ) -> BatchReport:
     started = clock()
     started_at = datetime.now(UTC)
     raw = read_input(input_path)
     imported = ManualImporter().parse(raw, input_path.suffix)
     manifest = registry.load_manifest()
+    if not dispatch_registration and manifest.access != "unverified":
+        raise ValueError("Public evaluation requires the unverified registry policy.")
     rules = load_rules()
     config = configuration(raw, settings, manifest)
     run = RunManifest(run_id=uuid4(), started_at=started_at, config=config)
@@ -708,9 +716,16 @@ def discover(
         import_ref = store.write("import", imported.run_id, imported)
         if imported.counts.accepted_records > OCCURRENCE_CAP or len(imported.groups) > GROUP_CAP:
             raise ValueError("Discovery input exceeds group or occurrence limit.")
-        batch = Discovery(store, run, manifest, rules, clock, wait, started).run(
-            imported, import_ref
-        )
+        batch = Discovery(
+            store,
+            run,
+            manifest,
+            rules,
+            clock,
+            wait,
+            started,
+            dispatch_registration=dispatch_registration,
+        ).run(imported, import_ref)
         batch_ref = store.write("batch", run.run_id, batch)
         from .replay import validate_run
 

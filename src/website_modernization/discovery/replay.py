@@ -224,10 +224,19 @@ def validate_run(
                 "registry_access_unverified",
                 "unsupported_registry",
             }
+            # A public evaluation can retain the authentic unverified-policy decision
+            # while leaving T05 undispatched. Only zero-reservation policy stops qualify.
+            policy_skip = (
+                registry_manifest.access == "unverified"
+                and expected.reason in {"registry_access_unverified", "unsupported_registry"}
+                and registry_slot.state == "skipped"
+                and registry_slot.reason == expected.reason
+            )
             if (
                 dispatched
                 and registry_slot.state not in {"executed", "failed_to_execute"}
                 and not (registry_slot.state == "skipped" and registry_slot.reason == "budget")
+                and not policy_skip
             ) or (
                 not dispatched
                 and (registry_slot.state != "skipped" or registry_slot.reason != expected.reason)

@@ -1,0 +1,249 @@
+"""One approved ordinary public evaluation session using native discovery storage."""
+
+import argparse
+import json
+import os
+import stat
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from pathlib import Path
+from time import monotonic, sleep
+from typing import Annotated, Literal
+
+from pydantic import AwareDatetime, BaseModel, Field
+
+from .discovery.contracts import BATCH_CAP, ArtifactRef, AuditReport, RunSettings
+from .discovery.store import Store, directory, serialize
+from .discovery.workflow import discover
+from .evaluation import Key
+from .evaluation_replay import policy_pins
+from .models.dns import RecordType, query_plan
+from .models.web import web_hosts
+from .network.budget import Budget
+from .network.pilot import PilotStop, active
+from .network.policy import address_disposition
+from .pilot import (
+    Approval,
+    Digest,
+    Plan,
+    Session,
+    implementation_sha256,
+    load,
+    validate_identities,
+)
+from .supply.manual_importer import ManualImporter
+
+PURPOSE = "m08-public-evaluation"
+
+
+class CollectionPlan(Plan):
+    purpose: Literal["m08-public-evaluation"]
+    market: Literal["PL"]
+    case_id: Key
+    output: Annotated[str, Field(min_length=1, max_length=253)]
+    evaluation_policy_pins: Digest
+    websites: tuple[str]
+    hosts: Annotated[tuple[str, ...], Field(min_length=1, max_length=2)]
+    seconds: Annotated[int, Field(ge=1, le=600)] = 600
+    connections: Annotated[int, Field(ge=1, le=24)] = 24
+    transactions: Annotated[int, Field(ge=1, le=120)] = 120
+    application_response_bytes: Annotated[int, Field(ge=1, le=24 * 1024 * 1024)] = 24 * 1024 * 1024
+
+
+class CollectionApproval(Approval):
+    purpose: Literal["m08-public-evaluation"]
+
+
+class CollectionSession(Session):
+    def connect(self, address: str, port: int, budget: Budget) -> None:
+        if address_disposition(address) != "permitted" or port not in {80, 443}:
+            raise PilotStop("connection_outside_scope")
+        super().connect(address, port, budget)
+
+
+# The final receipt is the operator handoff. No receipt is ever issued for a stopped run.
+class Receipt(BaseModel, frozen=True):
+    plan_sha256: Digest
+    approval_sha256: Digest
+    case_id: Key
+    evaluation_policy_pins: Digest
+    run_id: str
+    run_manifest_sha256: Digest
+    run_manifest_bytes: int
+    audit_id: str
+    input_sha256: Digest
+    input_bytes: int
+    t03: ArtifactRef | None
+    t06: ArtifactRef | None
+    dns_attempts: int
+    connection_attempts: int
+    reserved_application_bytes: int
+    delete_by: AwareDatetime
+
+
+def _validate_scope(plan: CollectionPlan) -> None:
+    output = Path(plan.output)
+    if not output.is_absolute() or str(output) != plan.output or ".." in output.parts:
+        raise ValueError("The approved output must be a canonical private path.")
+    target = plan.websites[0]
+    identities = {item["host"]: item["domain"] for item in validate_identities(plan)}
+    domain = identities[target]
+    if set(plan.hosts) != set(web_hosts(target, domain)):
+        raise ValueError("The destination scope must equal the native hostname plan.")
+    if "rdap.dns.pl" in plan.hosts or any(name == "rdap.dns.pl." for name, _ in plan.questions):
+        raise ValueError("Registry destinations are out of scope.")
+    required = set(query_plan(target, domain))
+    required.update(
+        (host + ".", kind) for host in plan.hosts for kind in (RecordType.A, RecordType.AAAA)
+    )
+    alias_types = {RecordType.A, RecordType.AAAA, RecordType.CNAME}
+    if any(kind not in alias_types for _, kind in set(plan.questions) - required):
+        raise ValueError("Extra DNS questions are limited to reviewed address aliases.")
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _discard_event(_event: dict[str, object]) -> None:
+    """The native artifacts retain evidence. The receipt only adds aggregate counters."""
+
+
+def collect(
+    plan_path: Path, approval_path: Path | None = None, *, allow_network: bool = False
+) -> Receipt | None:
+    """Preflight offline by default. An authorized attempt consumes one private output slot."""
+    if allow_network is not True:
+        if approval_path is not None:
+            raise ValueError("An approval file requires explicit network opt-in.")
+        plan, _ = load(plan_path, CollectionPlan, private=True)
+        _validate_scope(plan)
+        if plan.implementation_sha256 != implementation_sha256() or (
+            plan.evaluation_policy_pins != policy_pins()
+        ):
+            raise ValueError("Collection implementation or policy pins differ.")
+        return None
+
+    if approval_path is None or active.get() is not None:
+        raise ValueError("A separate ordinary collection approval is required.")
+    plan, plan_digest = load(plan_path, CollectionPlan, private=True)
+    approval, approval_digest = load(approval_path, CollectionApproval, private=True)
+    if (
+        approval.plan_sha256 != plan_digest
+        or approval.revision != plan.revision
+        or plan.implementation_sha256 != implementation_sha256()
+        or plan.evaluation_policy_pins != policy_pins()
+    ):
+        raise ValueError("Plan, approval or runtime pins differ.")
+    _validate_scope(plan)
+    output = Path(plan.output)
+    start = _now()
+    if not plan.starts_at <= start < plan.expires_at:
+        raise ValueError("Collection is outside the approved window.")
+    session = CollectionSession(
+        plan, Budget.start(plan.seconds, monotonic), _now, sleep, _discard_event
+    )
+    with directory(output) as parent:
+        info = os.fstat(parent)
+        if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700 or os.listdir(parent):
+            raise OSError("Collection requires an empty private output directory.")
+        # Exclusive mkdir consumes this approved slot even if collection fails.
+        os.mkdir("discovery", 0o700, dir_fd=parent)
+        store = Store(parent)
+
+        seed = json.dumps(
+            {
+                "groups": [
+                    {
+                        "group_id": "evaluation",
+                        "name": "Evaluation",
+                        "websites": [{"website": plan.websites[0], "country": "PL"}],
+                    }
+                ],
+            },
+            separators=(",", ":"),
+        ).encode()
+        # Validate the exact seed before the workflow may perform any I/O.
+        parsed = ManualImporter().parse(seed, ".json")
+        if parsed.counts.accepted_records != 1 or parsed.counts.rejected_records:
+            raise ValueError("Collection requires exactly one accepted import target.")
+        store._atomic(parent, "input.json", seed)
+        session.website()
+        token = active.set(session)
+        try:
+            settings = RunSettings(
+                resolver=plan.resolver,
+                allow_network=True,
+                website_timeout=min(plan.seconds, 300),
+                batch_timeout=plan.seconds,
+            )
+            batch = discover(
+                output / "input.json",
+                output / "discovery",
+                settings,
+                clock=monotonic,
+                wait=sleep,
+                dispatch_registration=False,
+            )
+            session.remaining()
+        finally:
+            active.reset(token)
+        if len(batch.audits) != 1 or batch.registry_request_count != 0:
+            raise ValueError("Collection did not produce exactly one scoped audit.")
+        input_digest = sha256(seed).hexdigest()
+        with Store.open(output / "discovery" / str(batch.run_id)) as source:
+            manifest_raw = source._read(source.fd, "run.json", BATCH_CAP)
+            manifest_digest = sha256(manifest_raw).hexdigest()
+            manifest = source.load_manifest(manifest_digest)
+            if (
+                manifest.config.input_sha256 != input_digest
+                or manifest.config.input_bytes != len(seed)
+                or manifest.batch is None
+            ):
+                raise ValueError("Final native run does not bind the exact approved input.")
+            audit = AuditReport.model_validate_json(source.read(batch.audits[0]))
+            refs = {
+                slot.tool_id: slot.artifact for slot in audit.slots if slot.artifact is not None
+            }
+        receipt = Receipt(
+            plan_sha256=plan_digest,
+            approval_sha256=approval_digest,
+            case_id=plan.case_id,
+            evaluation_policy_pins=plan.evaluation_policy_pins,
+            run_id=str(batch.run_id),
+            run_manifest_sha256=manifest_digest,
+            run_manifest_bytes=len(manifest_raw),
+            audit_id=str(audit.audit_id),
+            input_sha256=input_digest,
+            input_bytes=len(seed),
+            t03=refs.get("T03"),
+            t06=refs.get("T06"),
+            dns_attempts=session.dns_attempts,
+            connection_attempts=session.connection_attempts,
+            reserved_application_bytes=session.reserved_application_bytes,
+            delete_by=start + timedelta(days=plan.retention_days),
+        )
+        store._atomic(parent, "receipt.json", serialize(receipt))
+    return receipt
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--plan", type=Path, required=True)
+    parser.add_argument("--approval", type=Path)
+    parser.add_argument("--allow-network", action="store_true")
+    args = parser.parse_args()
+    try:
+        receipt = collect(args.plan, args.approval, allow_network=args.allow_network)
+    except PilotStop as stop:
+        parser.exit(3, f"Collection stopped ({stop}).\n")
+    except (OSError, ValueError):
+        parser.exit(1, "Collection rejected or incomplete. Inspect private storage.\n")
+    print(
+        "Private collection receipt saved." if receipt else "Offline collection preflight passed."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
