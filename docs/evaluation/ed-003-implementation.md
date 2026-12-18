@@ -1,6 +1,6 @@
 # ED-003 implementation evaluation
 
-Draft for independent review and separate owner acceptance.
+Historical implementation submission and correction report. Final independent review and owner acceptance completed 2026-12-18; see [scoped acceptance](ed-003-acceptance.md) for verified merge and final dispositions. The dated draft statements below record the submission-time status.
 
 | Revision | Commit |
 | --- | --- |

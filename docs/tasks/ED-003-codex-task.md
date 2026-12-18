@@ -1,5 +1,7 @@
 # Codex task — ED-003 bounded HTML parser recovery
 
+Status: completed and merged 2026-12-18; [scoped acceptance](../evaluation/ed-003-acceptance.md). Original task below retained for traceability, not new implementation authorization.
+
 Execution only after explicit implementation authorization; separate draft PR from latest main containing accepted ED-002 merge `a4321c142b7fe5942cef6cd53236e18c6ee09470` (record exact base/head SHA and accepted implementation head `1abb9c11f9a7999ae197266c3779a9e04eb062df`). Suggested branch feature/ed-003-bounded-html-recovery. No ED-002 predicate changes.
 
 1. Read [ED-002 scoped acceptance](../evaluation/ed-002-acceptance.md), [ED-001 acceptance](../evaluation/ed-001-acceptance.md), [ED-003 requirements/catalogue](../specifications/ed-003-bounded-html-recovery.md), T06, evidence/data contracts, M06/M08 acceptance, replay/compatibility and actual parser/model code.

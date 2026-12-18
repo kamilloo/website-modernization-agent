@@ -37,3 +37,6 @@ Disposition: completed investigation within reported local exploratory scope (ow
 
 ## Subsequent scoped disposition — 2026-12-18
 ED-001-F01: ED-002 engineering remediation accepted and merged via [PR #9](https://github.com/kamilloo/website-modernization-agent/pull/9), [scoped acceptance](ed-002-acceptance.md). The preceding table records the initial investigation-time dispositions. BAT-003 stage B implementer-reported; private discrepancy ledger not independently adjudicated. F02–F06 remain open. No M08 or operational gate waiver.
+
+## Subsequent scoped disposition — ED-003, 2026-12-18
+ED-001-F02: bounded style and oversized-attribute continuation engineering remediation accepted and merged via [PR #10](https://github.com/kamilloo/website-modernization-agent/pull/10), [scoped acceptance](ed-003-acceptance.md). Corrected BAT-003 Stage C implementer-reported: 26/42 formerly limited captures recovered; 16 remain partial (four oversized-value omissions, 12 non-style raw-text bounds); 68 previously analyzed retained. No full coverage or independent adjudication claim. F03–F06 remain OPEN. The earlier dated dispositions are historical. All M08 and release gates unchanged.
