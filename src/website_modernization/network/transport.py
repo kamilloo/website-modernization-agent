@@ -3,7 +3,7 @@
 import socket
 import ssl
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from functools import cache
 from hashlib import sha256
@@ -15,7 +15,7 @@ import certifi
 
 from ..models.web import PeerObservation
 from .budget import Budget
-from .destination import Destination, DestinationAuthorizer, DestinationDenied
+from .destination import Destination, DestinationAuthorizer, DestinationDenied, attest_peer
 from .pilot import PilotStop, active, check_after_io, io_timeout
 from .policy import numeric_ip
 
@@ -42,11 +42,17 @@ def tls_context(*, diagnostic: bool = False) -> ssl.SSLContext:
 def _peer(sock: socket.socket) -> tuple[str, int]:
     endpoint = sock.getpeername()
     try:
-        if len(endpoint) not in {2, 4} or (len(endpoint) == 4 and endpoint[3] != 0):
+        if (
+            not isinstance(endpoint, tuple)
+            or len(endpoint) not in {2, 4}
+            or (len(endpoint) == 4 and endpoint[3] != 0)
+            or not isinstance(endpoint[0], str)
+            or "%" in endpoint[0]
+            or type(endpoint[1]) is not int
+            or not 1 <= endpoint[1] <= 65535
+        ):
             raise ValueError
-        if not isinstance(endpoint[0], str) or "%" in endpoint[0]:
-            raise ValueError
-        return str(ip_address(endpoint[0])), int(endpoint[1])
+        return str(ip_address(endpoint[0])), endpoint[1]
     except (ValueError, TypeError, IndexError):
         raise DestinationDenied("Invalid numeric peer.") from None
 
@@ -138,7 +144,14 @@ class SecureTransport:
                 update={"peer_ip": selected, "peer_port": destination.port}
             )
             yield connection.sock
-        finally:
+        except PilotStop:
+            with suppress(OSError):
+                connection.close()
+            raise
+        except BaseException:
+            connection.close()
+            raise
+        else:
             connection.close()
 
     @contextmanager
@@ -151,23 +164,33 @@ class SecureTransport:
     ) -> Iterator[ssl.SSLSocket]:
         with self.tcp(destination, budget, trace) as sock:
             budget.require_remaining()
-            with context.wrap_socket(
-                sock,
-                server_hostname=destination.hostname,
-                do_handshake_on_connect=False,
-                suppress_ragged_eofs=False,
-            ) as encrypted:
-                encrypted.settimeout(io_timeout(budget))
-                trace.handshake_completed = False
-                try:
-                    encrypted.do_handshake()
-                finally:
-                    check_after_io()
-                budget.require_remaining()
-                assert trace.peer is not None
-                if _peer(encrypted) != (trace.peer.peer_ip, trace.peer.peer_port):
-                    if active.get() is not None:
-                        raise PilotStop("unexpected_tls_peer")
-                    raise DestinationDenied("TLS peer does not match the authorized endpoint.")
-                trace.handshake_completed = True
-                yield encrypted
+            stop: PilotStop | None = None
+            try:
+                with context.wrap_socket(
+                    sock,
+                    server_hostname=destination.hostname,
+                    do_handshake_on_connect=False,
+                    suppress_ragged_eofs=False,
+                ) as encrypted:
+                    encrypted.settimeout(io_timeout(budget))
+                    trace.handshake_completed = False
+                    try:
+                        encrypted.do_handshake()
+                    finally:
+                        check_after_io()
+                    budget.require_remaining()
+                    assert trace.peer is not None
+                    peer_ip, peer_port = trace.peer.peer_ip, trace.peer.peer_port
+                    assert peer_ip is not None and peer_port is not None
+                    try:
+                        attest_peer(lambda: _peer(encrypted), peer_ip, peer_port, tls=True)
+                    except PilotStop as error:
+                        stop = error
+                        raise
+                    trace.handshake_completed = True
+                    yield encrypted
+            except OSError:
+                # A failed TLS close must not replace the restricted session stop.
+                if stop is not None:
+                    raise stop from None
+                raise

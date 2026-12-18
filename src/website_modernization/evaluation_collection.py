@@ -41,6 +41,7 @@ class CollectionPlan(Plan):
     market: Literal["PL"]
     case_id: Key
     output: Annotated[str, Field(min_length=1, max_length=253)]
+    approval_ledger: Annotated[str, Field(min_length=1, max_length=253)]
     evaluation_policy_pins: Digest
     websites: tuple[str]
     hosts: Annotated[tuple[str, ...], Field(min_length=1, max_length=2)]
@@ -52,6 +53,8 @@ class CollectionPlan(Plan):
 
 class CollectionApproval(Approval):
     purpose: Literal["m08-public-evaluation"]
+    ledger_device: Annotated[int, Field(ge=0)]
+    ledger_inode: Annotated[int, Field(gt=0)]
 
 
 class CollectionSession(Session):
@@ -82,9 +85,18 @@ class Receipt(BaseModel, frozen=True):
 
 
 def _validate_scope(plan: CollectionPlan) -> None:
-    output = Path(plan.output)
-    if not output.is_absolute() or str(output) != plan.output or ".." in output.parts:
-        raise ValueError("The approved output must be a canonical private path.")
+    for value in (plan.output, plan.approval_ledger):
+        path = Path(value)
+        if (
+            not path.is_absolute()
+            or value.startswith("//")
+            or str(path) != value
+            or ".." in path.parts
+        ):
+            raise ValueError("Approved storage requires canonical private paths.")
+    output, ledger = Path(plan.output), Path(plan.approval_ledger)
+    if output.is_relative_to(ledger) or ledger.is_relative_to(output):
+        raise ValueError("Approval ledger and collection intake must be separate.")
     target = plan.websites[0]
     identities = {item["host"]: item["domain"] for item in validate_identities(plan)}
     domain = identities[target]
@@ -109,10 +121,52 @@ def _discard_event(_event: dict[str, object]) -> None:
     """The native artifacts retain evidence. The receipt only adds aggregate counters."""
 
 
+def _consume_approval(
+    plan: CollectionPlan,
+    approval: CollectionApproval,
+    approval_digest: str,
+    consumed_at: datetime,
+) -> None:
+    with directory(Path(plan.approval_ledger)) as ledger:
+        info = os.fstat(ledger)
+        if (
+            info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != 0o700
+            or (info.st_dev, info.st_ino) != (approval.ledger_device, approval.ledger_inode)
+        ):
+            raise OSError(
+                "Approval ledger differs from the private directory authorized at issuance."
+            )
+        try:
+            fd = os.open(
+                approval.plan_sha256,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                0o600,
+                dir_fd=ledger,
+            )
+        except FileExistsError:
+            raise OSError("Collection plan has already been consumed.") from None
+        # The exclusive claim is never rolled back, including failed persistence.
+        with os.fdopen(fd, "w", encoding="utf-8") as marker:
+            json.dump(
+                {
+                    "plan_sha256": approval.plan_sha256,
+                    "approval_sha256": approval_digest,
+                    "consumed_at": consumed_at.isoformat(),
+                    "expires_at": plan.expires_at.isoformat(),
+                },
+                marker,
+            )
+            marker.write("\n")
+            marker.flush()
+            os.fsync(marker.fileno())
+        os.fsync(ledger)
+
+
 def collect(
     plan_path: Path, approval_path: Path | None = None, *, allow_network: bool = False
 ) -> Receipt | None:
-    """Preflight offline by default. An authorized attempt consumes one private output slot."""
+    """Preflight offline by default. Claim the durable approval before any target traffic."""
     if allow_network is not True:
         if approval_path is not None:
             raise ValueError("An approval file requires explicit network opt-in.")
@@ -147,7 +201,7 @@ def collect(
         info = os.fstat(parent)
         if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700 or os.listdir(parent):
             raise OSError("Collection requires an empty private output directory.")
-        # Exclusive mkdir consumes this approved slot even if collection fails.
+        _consume_approval(plan, approval, approval_digest, start)
         os.mkdir("discovery", 0o700, dir_fd=parent)
         store = Store(parent)
 

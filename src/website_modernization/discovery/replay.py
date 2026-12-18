@@ -36,7 +36,7 @@ from .observations import (
     validate_rule_evidence,
 )
 from .qualification import RULES_SHA256, evaluate, incomplete_qualification, load_rules
-from .quota import RegistryCoordinator
+from .quota import RegistryCoordinator, permits_undispatched_t05
 from .store import Store
 from .workflow import CompletedAudit, _identity, expected_candidate, summarize
 
@@ -224,11 +224,10 @@ def validate_run(
                 "registry_access_unverified",
                 "unsupported_registry",
             }
-            # A public evaluation can retain the authentic unverified-policy decision
-            # while leaving T05 undispatched. Only zero-reservation policy stops qualify.
+            # The native slot and recomputed decision attest nondispatch, independent
+            # of which producer wrote the run. The decision must still match in full.
             policy_skip = (
-                registry_manifest.access == "unverified"
-                and expected.reason in {"registry_access_unverified", "unsupported_registry"}
+                permits_undispatched_t05(expected)
                 and registry_slot.state == "skipped"
                 and registry_slot.reason == expected.reason
             )

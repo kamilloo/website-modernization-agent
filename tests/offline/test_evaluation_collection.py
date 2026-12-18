@@ -1,17 +1,21 @@
 """Guarded synthetic end-to-end coverage of ordinary evaluation collection."""
 
 import json
+import os
 import shutil
+import stat
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 from discovery_cases import HOST, page, redirect
 from test_discovery import fake_resolvers
 from test_m08 import plan_document
 from test_m08_corrections import dump
-from web_smoke import Boundary, Clock, Resolver, Wire, certificate_fixture
+from web_smoke import Bio, Boundary, Clock, Resolver, Wire, certificate_fixture
 
 from website_modernization import evaluation_collection as collection
 from website_modernization import evaluation_replay
@@ -25,11 +29,15 @@ from website_modernization.network.pilot import PilotStop, active
 def documents(tmp_path, **overrides):
     output = tmp_path / "intake"
     output.mkdir(mode=0o700)
+    ledger = tmp_path / "ledger"
+    ledger.mkdir(mode=0o700)
+    ledger_info = ledger.stat()
     document = plan_document(
         purpose=collection.PURPOSE,
         market="PL",
         case_id="synthetic",
         output=str(output),
+        approval_ledger=str(ledger),
         implementation_sha256=collection.implementation_sha256(),
         evaluation_policy_pins=collection.policy_pins(),
     )
@@ -45,6 +53,8 @@ def documents(tmp_path, **overrides):
             "revision": document["revision"],
             "authorization_id": "synthetic",
             "reviewer": "synthetic",
+            "ledger_device": ledger_info.st_dev,
+            "ledger_inode": ledger_info.st_ino,
         },
     )
     return plan, approval, output
@@ -90,6 +100,7 @@ def test_preflight_has_no_side_effects(tmp_path):
     with pytest.raises(ValueError, match="pins differ"):
         collection.collect(plan, approval, allow_network=True)
     assert not list(output.iterdir())
+    assert not list((tmp_path / "ledger").iterdir())
 
 
 @pytest.mark.parametrize(
@@ -349,3 +360,165 @@ def test_intake_passes_verified_scorer(tmp_path, monkeypatch, boundary_setup, da
     tampered.write_bytes(tampered.read_bytes()[:-1] + b" ")
     with pytest.raises(ValueError, match="integrity"):
         evaluation_replay.assess_verified(root, manifest["sha256"], sources["sha256"])
+
+
+def _replace_intake(output):
+    output.rename(output.with_name("prior-intake"))
+    output.mkdir(mode=0o700)
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_single_use_survives_recreated_intake_and_copied_approval(
+    tmp_path, monkeypatch, boundary_setup, stopped
+):
+    plan, approval, output = documents(tmp_path)
+    fake_resolvers(monkeypatch, BoundedResolver())
+    ca, trusted, _ = certificate_fixture(tmp_path, hostname=HOST)
+    wires = (
+        [Wire(page(status=403))]
+        if stopped
+        else [Wire(page()), Wire(page(), context=trusted), Wire(context=trusted)]
+    )
+    with Boundary(wires, ca):
+        if stopped:
+            with pytest.raises(PilotStop, match="access_restricted"):
+                collection.collect(plan, approval, allow_network=True)
+        else:
+            assert collection.collect(plan, approval, allow_network=True) is not None
+    marker = tmp_path / "ledger" / sha256(plan.read_bytes()).hexdigest()
+    assert stat.S_IMODE(marker.stat().st_mode) == 0o600
+    payload = json.loads(marker.read_bytes())
+    assert payload["approval_sha256"] == sha256(approval.read_bytes()).hexdigest()
+    assert payload["expires_at"] == json.loads(plan.read_bytes())["expires_at"]
+    _replace_intake(output)
+    copy = tmp_path / "copied-approval"
+    copy.write_bytes(approval.read_bytes() + b"\n")
+    copy.chmod(0o600)
+    with Boundary([]), pytest.raises(OSError, match="already been consumed"):
+        collection.collect(plan, copy, allow_network=True)
+    assert not list(output.iterdir())
+
+
+def test_independently_authorized_ledger_cannot_be_replaced(tmp_path):
+    plan, approval, output = documents(tmp_path)
+    _replace_intake(tmp_path / "ledger")
+    with Boundary([]), pytest.raises(OSError, match="authorized at issuance"):
+        collection.collect(plan, approval, allow_network=True)
+    assert not list(output.iterdir())
+
+
+def test_competing_attempts_have_one_durable_winner(tmp_path, monkeypatch):
+    plan, approval, output = documents(tmp_path)
+    pending = Barrier(2, timeout=10)
+    original = collection._consume_approval
+
+    def synchronized(*args):
+        pending.wait()
+        original(*args)
+
+    def workflow_stop(*args, **kwargs):
+        raise PilotStop("synthetic_claimed")
+
+    def attempt():
+        try:
+            collection.collect(plan, approval, allow_network=True)
+        except (PilotStop, OSError) as exc:
+            return str(exc)
+        pytest.fail("Synthetic workflow must stop")
+
+    monkeypatch.setattr(collection, "_consume_approval", synchronized)
+    monkeypatch.setattr(collection, "discover", workflow_stop)
+    with Boundary([]), ThreadPoolExecutor(max_workers=2) as workers:
+        assert sorted(workers.map(lambda _: attempt(), range(2))) == [
+            "Collection plan has already been consumed.",
+            "synthetic_claimed",
+        ]
+    assert len(list((tmp_path / "ledger").iterdir())) == 1
+    assert not (output / "receipt.json").exists()
+
+
+@pytest.mark.parametrize("directory_sync", [False, True])
+def test_claim_persistence_failure_prevents_network_and_reuse(
+    tmp_path, monkeypatch, directory_sync
+):
+    plan, approval, output = documents(tmp_path)
+    original = os.fsync
+
+    def failed_sync(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode) == directory_sync:
+            raise OSError("synthetic claim persistence failure")
+        original(fd)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fsync", failed_sync)
+        with Boundary([]), pytest.raises(OSError, match="claim persistence failure"):
+            collection.collect(plan, approval, allow_network=True)
+    assert len(list((tmp_path / "ledger").iterdir())) == 1
+    assert not list(output.iterdir())
+    with Boundary([]), pytest.raises(OSError, match="already been consumed"):
+        collection.collect(plan, approval, allow_network=True)
+
+
+@pytest.mark.parametrize("failure", ["malformed", "read_error", "mismatch"])
+@pytest.mark.parametrize("tls", [False, True])
+def test_unattested_peer_terminates_session(tmp_path, monkeypatch, boundary_setup, failure, tls):
+    plan, approval, output = documents(tmp_path)
+    fake_resolvers(monkeypatch, BoundedResolver())
+    ca, trusted, _ = certificate_fixture(tmp_path, hostname=HOST)
+
+    def failed_read(_self):
+        if failure == "read_error":
+            raise OSError("synthetic getpeername failure")
+        if failure == "malformed":
+            return "8.8.8.8", "443"
+        return "8.8.4.4", 443 if tls else 80
+
+    if tls:
+        monkeypatch.setattr(Bio, "getpeername", failed_read)
+        wires = [Wire(page()), Wire(context=trusted)]
+    else:
+
+        class UnverifiedWire(Wire):
+            getpeername = failed_read
+
+        wires = [UnverifiedWire()]
+    stop = "unexpected_tls_peer" if tls else "unexpected_peer"
+    with Boundary(wires, ca) as boundary, pytest.raises(PilotStop, match=stop):
+        collection.collect(plan, approval, allow_network=True)
+    assert len(boundary.sockets) == (2 if tls else 1)
+    assert all(wire.closed for wire in wires)
+    assert not wires[-1].writes
+    if tls:
+        assert wires[-1].tls.closed and not wires[-1].tls.application_data
+    manifest = next((output / "discovery").glob("*/run.json"))
+    assert json.loads(manifest.read_bytes())["batch"] is None
+    assert not (output / "receipt.json").exists()
+    assert active.get() is None
+
+
+def test_tls_close_failure_does_not_mask_peer_stop(tmp_path, monkeypatch, boundary_setup):
+    plan, approval, output = documents(tmp_path)
+    fake_resolvers(monkeypatch, BoundedResolver())
+    ca, trusted, _ = certificate_fixture(tmp_path, hostname=HOST)
+    original_exit = Bio.__exit__
+
+    def failed_exit(self, *args):
+        original_exit(self, *args)
+        raise OSError("synthetic TLS close failure")
+
+    monkeypatch.setattr(Bio, "__exit__", failed_exit)
+    wires = [Wire(page()), Wire(context=trusted, wrapped_peer=("8.8.4.4", 443))]
+    with Boundary(wires, ca) as boundary, pytest.raises(PilotStop, match="unexpected_tls_peer"):
+        collection.collect(plan, approval, allow_network=True)
+    assert len(boundary.sockets) == 2 and all(wire.closed for wire in wires)
+    assert not wires[-1].tls.application_data
+    assert not (output / "receipt.json").exists()
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_approval_ledger_requires_canonical_separate_path(tmp_path, nested):
+    ledger = str(tmp_path / "intake" / "ledger") if nested else "/" + str(tmp_path / "ledger")
+    plan, _, output = documents(tmp_path, approval_ledger=ledger)
+    with pytest.raises(ValueError, match="canonical private paths|must be separate"):
+        collection.collect(plan)
+    assert not list(output.iterdir())

@@ -73,7 +73,7 @@ from .observations import (
     validate_rule_evidence,
 )
 from .qualification import RULES_SHA256, RuleConfig, evaluate, incomplete_qualification, load_rules
-from .quota import RegistryCoordinator
+from .quota import RegistryCoordinator, permits_undispatched_t05
 from .store import Store, reference, serialize
 
 
@@ -322,6 +322,8 @@ class Discovery:
             decision = self.coordinator.enter(audit_id, self.registry_manifest, domain)
             result = None
             if not self.dispatch_registration:
+                if not permits_undispatched_t05(decision):
+                    raise ValueError("Cannot omit T05 without a zero-reservation policy decision.")
                 slot = _skip("T05", decision.reason)
             elif decision.reason in {
                 "registry_reserved",
