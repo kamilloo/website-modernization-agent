@@ -225,3 +225,68 @@ def test_ed3_t11_new_strict_envelope_and_recovery_counter_invariants(template):
     for fields in ({"recovered_style_blocks": 256}, {"oversized_values_omitted": 1}):
         with pytest.raises(ValidationError):
             ArtifactAssessment.model_validate(artifact | fields)
+
+
+@pytest.mark.parametrize("size", [4096, 4100, 9000])
+@pytest.mark.parametrize("truncated", [False, True])
+def test_final_style_feed_retains_later_form_and_coverage(template, size, truncated):
+    body = WORDPRESS + b"<style title='" + b"x" * size + b"'></style>" + FORM
+    result = analyze(capture(template, body, truncated=truncated))
+    item = result.data.artifacts[0]
+    reason = "truncated" if truncated else "oversized_attribute" if size > 4096 else None
+    assert (item.state, item.reason, item.oversized_values_omitted) == (
+        "partial" if reason else "analyzed",
+        reason,
+        int(size > 4096),
+    )
+    assert item.resource_guard is None
+    assert item.recovered_style_blocks == 0
+    assert result.status == ("partial" if reason else "success")
+    assert ids(result) == {"wordpress", "form"}
+    assert {
+        evidence.details["tag_ordinal"]
+        for evidence in result.evidence
+        if evidence.attribute == "technology.marker"
+    } == {1, 4}
+
+
+def test_pending_final_style_tag_with_bounded_attributes(template):
+    body = b"<style a='" + b"x" * 2500 + b"' b='" + b"x" * 2500 + b"'></style>" + FORM
+    result = analyze(capture(template, body))
+    item = result.data.artifacts[0]
+    assert (result.status, item.state, item.oversized_values_omitted) == ("success", "analyzed", 0)
+    assert ids(result) == {"form"}
+    assert (
+        next(e for e in result.evidence if e.attribute == "technology.marker").details[
+            "tag_ordinal"
+        ]
+        == 3
+    )
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        b"<style>body" + FORM,
+        b"<style>body</style broken>" + FORM,
+        b"<STYLE title='" + FORM,
+        b"<style>body</sty",
+    ],
+)
+@pytest.mark.parametrize("truncated", [False, True])
+def test_style_boundary_is_checked_after_draining_pending(template, tail, truncated):
+    # The final short feed contains the comment close and the first style token.
+    body = WORDPRESS + b"<!--" + b"x" * 4300 + b"-->" + tail
+    result = analyze(capture(template, body, truncated=truncated))
+    item = result.data.artifacts[0]
+    assert result.status == "partial"
+    assert item.reason == ("truncated" if truncated else "ambiguous_boundary")
+    assert item.oversized_values_omitted == item.recovered_style_blocks == 0
+    assert ids(result) == {"wordpress"}
+
+
+def test_unfinished_token_buffer_guard_still_applies_at_final_feed(template):
+    result = analyze(capture(template, WORDPRESS + b"<!--" + b"x" * 9000 + FORM))
+    item = result.data.artifacts[0]
+    assert result.status == "partial" and ids(result) == {"wordpress"}
+    assert (item.reason, item.resource_guard) == ("resource_limit", "unfinished_buffer")

@@ -517,10 +517,18 @@ class MarkerParser(HTMLParser):
             buffered = self._buffered()
             offset = self._resume(text, end - buffered) if buffered > BUFFER else end
         self.budget.require_remaining()
-        if self.cdata_elem == "style" or STYLE_START.match(self.rawdata):
+        if getattr(self, "_pending_len", 0):
+            # Flush the already bounded final queue while the parser can still
+            # report an unfinished token instead of discarding it at EOF.
+            self._parse_threshold = 1
+            self.feed("")
+            self.budget.require_remaining()
+        if self.cdata_elem == "style" or (not self.cdata_elem and STYLE_START.match(self.rawdata)):
             raise ParserBoundary
         if complete:
             self.close()
+            if self.cdata_elem == "style":
+                raise ParserBoundary
         self.budget.require_remaining()
 
 

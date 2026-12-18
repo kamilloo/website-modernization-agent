@@ -63,9 +63,16 @@ def comparison_revision(*extra_paths):
     if Path(
         website_modernization.__file__
     ).resolve().parent != ROOT / "src/website_modernization" or git(
-        "status", "--porcelain", "--untracked-files=all", "--", *CHECKOUT_PATHS
+        "status", "--porcelain", "--untracked-files=all", "--", *CHECKOUT_PATHS, *extra_paths
     ):
         raise ValueError("Comparison requires committed sources from the current checkout.")
+    if extra_paths:
+        try:
+            git("ls-files", "--error-unmatch", "--", *extra_paths)
+        except subprocess.CalledProcessError:
+            raise ValueError(
+                "Comparison requires committed sources from the current checkout."
+            ) from None
     return git("rev-parse", "HEAD").decode("ascii").strip()
 
 
