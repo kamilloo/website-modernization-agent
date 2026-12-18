@@ -34,3 +34,6 @@ Local consistency is not authentication of the root manifest. No equivalent nega
 ## Acceptance and gates
 
 Disposition: completed investigation within reported local exploratory scope (owner accepted 2026-12-17); all six findings remain open until individually verified and dispositioned. BAT-003 comparison is pending. No new live verification, NASK enablement, release, upload, tag or deployment authorized. Historical [M08 acceptance](m08-offline-acceptance.md) and scoped closures unchanged; full M08 OPEN, D02/D03 independent holdouts, D06 separately approved actual pilot, D07 paired manual comparison, rights/licensing, renewed security/advisory review and release approval pending. CR-M06-008 OPEN; NASK access unverified, production quota mapping empty, no dispatch. CR-M05-011, CR-M06-011/012 and CR-M07-009 remain open. No automatic closure of other findings or gate waiver.
+
+## Subsequent scoped disposition — 2026-12-18
+ED-001-F01: ED-002 engineering remediation accepted and merged via [PR #9](https://github.com/kamilloo/website-modernization-agent/pull/9), [scoped acceptance](ed-002-acceptance.md). The preceding table records the initial investigation-time dispositions. BAT-003 stage B implementer-reported; private discrepancy ledger not independently adjudicated. F02–F06 remain open. No M08 or operational gate waiver.
