@@ -41,3 +41,7 @@ All cases original synthetic fixtures, actual typed tool envelopes and linked ev
 | ED2-T13 | Socket-guarded replay/wheel; no network, transport-policy, registry or dedup changes | R1/R6 |
 
 Trace: FR-008/009, FR-012–016; NFR-001–008, 010–013. Preserve FR-001–016 full baseline and all prior accepted scoped closures. No new dependencies/transport behavior. See [Codex task](../tasks/ED-002-codex-task.md).
+
+## Draft implementation review
+
+The approved implementation task uses the proposed discovery 1.3 and rules 1.2 pair. The compatibility matrix records the exact hashes and historical reader. [Compatibility review](discovery-recovery-compatibility.md) · [Rule definitions and attribution](qualification-rules.md).

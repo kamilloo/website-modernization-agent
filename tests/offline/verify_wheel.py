@@ -19,7 +19,7 @@ assert {
     "website_modernization/tools/technology_signatures.LICENSE",
     "website_modernization/tools/technology_signatures.json",
     "website_modernization/network/registry_endpoints.json",
-    "website_modernization/discovery/rules-v1.1.json",
+    "website_modernization/discovery/rules-v1.2.json",
 } <= expected
 metadata = {f"{DIST}/{name}" for name in ("METADATA", "WHEEL", "entry_points.txt", "RECORD")}
 wheel = Path(sys.argv[1])

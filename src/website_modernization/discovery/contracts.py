@@ -73,12 +73,12 @@ type FileKind = Literal[
 ]
 
 
-DISCOVERY_SCHEMA: Literal["1.2"] = "1.2"
+DISCOVERY_SCHEMA: Literal["1.3"] = "1.3"
 
 
 class Record(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid", allow_inf_nan=False)
-    schema_version: Literal["1.2"] = DISCOVERY_SCHEMA
+    schema_version: Literal["1.3"] = DISCOVERY_SCHEMA
 
 
 class RunSettings(Record):
@@ -111,7 +111,7 @@ class RunConfig(Record):
     registry_version: Literal["1.0"] = "1.0"
     registry_sha256: Digest
     registry_access: Literal["unverified", "approved"]
-    rules_version: Literal["1.1"] = "1.1"
+    rules_version: Literal["1.2"] = "1.2"
     rules_sha256: Digest
     input_sha256: Digest
     input_bytes: Count
@@ -290,7 +290,7 @@ class Qualification(Record):
     run_id: UUID
     audit_id: UUID
     config_sha256: Digest
-    rules_version: Literal["1.1"] = "1.1"
+    rules_version: Literal["1.2"] = "1.2"
     rules_sha256: Digest
     evaluated_at: UtcDatetime
     status: Outcome

@@ -8,3 +8,16 @@ Initial verified Linux CPython 3.12 environment; document actual tested OS/Pytho
 
 ## Accepted implementation
 CR-M07-007 closed scoped recovery. Discovery schema 1.2 separates qualification from candidate publication; qualified count equals published plus failed publication count. Pure retry bounded, original evidence retained, actual write failures fatal. Historical 1.0/1.1 rejected explicitly, exact historical readers documented; rules 1.1 unchanged. M08 offline engineering accepted 2026-12-14; [acceptance](../evaluation/m08-offline-acceptance.md). Full validation OPEN: D02/D03 independent holdouts, D06 separately authorized actual live verification, D07 paired manual comparison, distribution rights and release review pending. CR-M06-008 remains OPEN; NASK access blocked before DNS, empty verified quota map. No live execution or release.
+
+## ED-002 draft version review
+
+| Reader / producer | Discovery schema | Rule pin | Compatibility |
+| --- | --- | --- | --- |
+| ED-002 | 1.3 | 1.2 / `3c9fbde134a96f796693948fb0b22e3ab6995fe5ac23613dcf33c6870fc5dc3b` | Current strict discovery, replay, candidate, batch, pilot audit and evaluation consumers. Rules 1.2 has the same eight-rule catalogue and precedence. Its R03/R05 semantics and final gate change persisted decisions, warranting discovery 1.3 even though structural fields are carried forward. |
+| Approved M08/ED-001 baseline | 1.2 | 1.1 / `f99e01a0deda02d7ff98316c69ea4075f67e12eab3cd61aaf2e8a76d3b32349e` | Exact offline reader at `c0d4de71a9ecdcc1ba306c538ee14ce2a4382d05` with its locked environment. The current reader rejects the historical schema before replay. |
+| Earlier M07 | 1.1 | 1.1 | Exact historical reader at `86b61c2` per M08 acceptance. |
+| Historical draft | 1.0 | 1.0 | Exact historical reader at `6697d99` per M08 acceptance. |
+
+All nested discovery records and the canonical configuration digest use 1.3. Qualification and run configuration carry rules 1.2. The store rejects incompatible schemas, typed records reject a mismatched rules version and replay checks exact manifest hashes. Pilot plan and evaluation interchange schemas retain their own versions. Their pins identify the current rules and their discovery readers enforce 1.3. Tool envelopes, PSL, signatures, registry, policy, configuration and package versions remain on the existing pins.
+
+Historical qualifications and original tool records retain their original identities and pins. BAT-003 A/B compares observations that pass the pinned historical reader and current tool validators. It uses separately identified derived decisions under rules 1.2 and records source references and both policy configurations. Derived decisions are comparative analysis and have no discovery candidate publication. [ED-002 requirements](ed-002-canonical-redirect-qualification.md) · [BAT-003](../evaluation/bat-003-comparative-protocol.md).
