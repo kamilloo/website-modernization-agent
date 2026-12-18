@@ -1,6 +1,6 @@
 # ED-003 implementation evaluation
 
-This report records implementation and correction evidence. The owner accepted the exact reviewed head within offline and synthetic engineering scope on 2026-12-18. [Final review, dispositions and verified merge](ed-003-acceptance.md).
+Historical implementation submission and correction report. Final independent review and owner acceptance completed 2026-12-18; see [scoped acceptance](ed-003-acceptance.md) for verified merge and final dispositions. The dated draft statements below record the submission-time status.
 
 | Revision | Commit |
 | --- | --- |

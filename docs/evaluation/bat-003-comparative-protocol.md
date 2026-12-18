@@ -1,6 +1,6 @@
 # BAT-003 — Offline comparative development evaluation
 
-Protocol proposal approved for documentation-only draft PR 2026-12-17; execution not authorized. This is a development/regression comparison, never independent M08 D02/D03 or D06/D07 evidence. No network. Sample: the existing 30-audit ED-001 batch, private immutable records, no new captures or independent labels asserted.
+Protocol approved 2026-12-17; offline A/B/C comparisons completed on the original development cohort under separately authorized ED-002/ED-003 tasks. [ED-002 acceptance](ed-002-acceptance.md) · [ED-003 acceptance](ed-003-acceptance.md). Implementer-reported results; independent discrepancy adjudication and trusted historical root digest pending. No new execution authorized. This is a development/regression comparison, never independent M08 D02/D03 or D06/D07 evidence. No network. Sample: the existing 30-audit ED-001 batch, private immutable records, no new captures or independent labels asserted.
 
 ## Procedure
 
@@ -25,7 +25,6 @@ Coverage estimate only: up to five cases have no additional recorded blocker aft
 ## Stage C implementation procedure
 
 From the committed ED-003 checkout with both historical Git objects available locally, run `PYTHONPATH=tests/offline uv run --offline --locked python evaluations/compare_ed003.py --historical-run PRIVATE_RUN --source-input PRIVATE_INPUT --ledger NEW_PRIVATE_LEDGER`. The path enables the socket audit guard in Python subprocesses. The adapter uses the pinned ED-002 checkout to reproduce Stage A/B before reading the same manifest-bound artifacts for Stage C. It rescans the original eligible T03 envelopes with the current T06 and applies unchanged rules 1.2. The derived ledger is exclusive, mode 0600, and published only after the full 30-audit and 110-capture comparison reconciles. Keep the ledger outside the source run and publish aggregates only.
-
 
 ## Reported Stage C and scoped acceptance
 

@@ -26,3 +26,6 @@ BAT-003 A/B on the existing 30-site development sample: candidate 5→5, review 
 ## Scope retained
 
 ED-003 separate implementation task. Full M08 OPEN, D02/D03 independent holdouts, D06 separately approved actual pilot, D07 paired manual comparison, rights/licensing and refreshed security/advisory/operational review remain pending. CR-M06-008 OPEN; NASK access unverified/disabled, production quota mapping empty. CR-M05-011, CR-M06-011/012 and CR-M07-009 preserved open. All earlier scoped closures retained. No live verification, registry enablement, release, upload, tag or deployment authorized. [M08 scoped acceptance](m08-offline-acceptance.md).
+
+## Subsequent ED-003 — 2026-12-18
+Stage C completed as an implementer-reported development comparison; see [ED-003 scoped acceptance](ed-003-acceptance.md). ED-002 predicates/rules 1.2 unchanged; independent discrepancy adjudication remains pending. The original Stage B acceptance is unchanged.
