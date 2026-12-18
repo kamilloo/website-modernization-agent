@@ -1,12 +1,12 @@
 # Experience-driven development — Track A
 
-Status: documentation proposal approved by owner 2026-12-17 for draft PR; implementation requires separate authorization. Iterative operator experience, evidence analysis, specification, Codex implementation, independent review, comparative regression and scoped acceptance. This is not a new numbered milestone or V0.1 release authorization.
+Status: ED-001 investigation accepted; ED-002 offline engineering accepted and merged 2026-12-18; ED-003 next, separate implementation authorization required. Iterative operator experience, evidence analysis, specification, Codex implementation, independent review, comparative regression and scoped acceptance. This is not a new numbered milestone or V0.1 release authorization.
 
 | Task | Trace | Priority | Status |
 |---|---|---|---|
 | ED-001 | BAT-002 investigation | P1 | Accepted scoped investigation |
-| ED-002 | F01 canonical redirect qualification | P1 | Proposed; [spec](../specifications/ed-002-canonical-redirect-qualification.md) · [task](../tasks/ED-002-codex-task.md) |
-| ED-003 | F02 bounded HTML recovery | P1 | Proposed; [spec](../specifications/ed-003-bounded-html-recovery.md) · [task](../tasks/ED-003-codex-task.md) |
+| ED-002 | F01 canonical redirect qualification | P1 | Accepted offline/synthetic; [acceptance](../evaluation/ed-002-acceptance.md) · [spec](../specifications/ed-002-canonical-redirect-qualification.md) · [task](../tasks/ED-002-codex-task.md) |
+| ED-003 | F02 bounded HTML recovery | P1 | Prepared next; [spec](../specifications/ed-003-bounded-html-recovery.md) · [task](../tasks/ED-003-codex-task.md) |
 | ED-004 | F03 actionable partial result reporting | P2 | Backlog |
 | ED-005 | F04 review queue and opportunity triage | P2 | Backlog |
 | ED-006 | F05 timeout phase diagnostic | P3 | Backlog |
