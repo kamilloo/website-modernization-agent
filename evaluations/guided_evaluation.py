@@ -1,0 +1,83 @@
+"""Guided M08 batch. Default mode is offline preparation and scope display."""
+
+import argparse
+import os
+import sys
+from datetime import timedelta
+
+from guided.reference import Stop
+from guided.scope import PRIVATE, REPO, check_root, checked_scope, prepare
+from guided.storage import digest, now, read
+from guided.supervisor import ProcessSupervisor
+from guided.workflow import display_scope, guided_run, reference_worker, score_worker
+
+
+def no_sockets(event, _args):
+    if event.startswith("socket."):
+        raise RuntimeError("offline guided stage blocked a socket operation")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("batch", help="private batch folder name")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--run", action="store_true", help="review and explicitly authorize this batch"
+    )
+    mode.add_argument("--stop", action="store_true", help="durably stop an active batch")
+    mode.add_argument("--reference-worker", help=argparse.SUPPRESS)
+    mode.add_argument("--offline-score", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--resolver", default="9.9.9.9", help="proposed numeric resolver")
+    parser.add_argument("--retention-days", type=int, default=14)
+    parser.add_argument("--hours", type=int, default=8, help="exact approval validity in hours")
+    args = parser.parse_args()
+    if (
+        not args.batch.isascii()
+        or not args.batch.replace("-", "").isalnum()
+        or len(args.batch) > 40
+    ):
+        parser.error("use a short alphanumeric batch name with optional hyphens")
+    root = PRIVATE / args.batch
+    os.umask(0o077)
+    try:
+        check_root(root)
+        if args.offline_score:
+            sys.addaudithook(no_sockets)
+            score_worker(root)
+        elif args.reference_worker:
+            reference_worker(root, args.reference_worker)
+        elif args.stop:
+            with ProcessSupervisor(root / "control") as control:
+                control.request_cancel()
+        elif args.run:
+            return 0 if guided_run(root) else 3
+        else:
+            sys.addaudithook(no_sockets)
+            if not root.exists():
+                (source,) = (REPO / "input").glob("*screened-candidates*.csv")
+                start = now()
+                prepare(
+                    root,
+                    source,
+                    resolver=args.resolver,
+                    retention=args.retention_days,
+                    starts=start,
+                    ends=start + timedelta(hours=args.hours),
+                )
+            snapshot = digest(read(root / "control/scope.json"))
+            display_scope(root, checked_scope(root, snapshot), print, snapshot)
+            print(f"Private batch: {root}")
+    except Stop as stop:
+        print(f"Reference lane stopped: {stop}", file=sys.stderr)
+        return 3
+    except (OSError, ValueError, RuntimeError) as error:
+        print(
+            f"Guided evaluation stopped: {type(error).__name__}. Check private batch records.",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

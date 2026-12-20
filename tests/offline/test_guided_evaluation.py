@@ -1,0 +1,412 @@
+"""Guided M08 contract tests using synthetic sources and socket-denied workers."""
+
+import csv
+import json
+import pwd
+import sys
+from datetime import timedelta
+from hashlib import sha256
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from discovery_cases import HOST, page
+from test_discovery import fake_resolvers
+from test_evaluation_collection import BoundedResolver, documents
+from test_evaluation_collection import boundary_setup as boundary_setup
+from web_smoke import Boundary, Wire, certificate_fixture
+
+from website_modernization import evaluation_collection, evaluation_replay
+from website_modernization.evaluation import Label, Prediction, score
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evaluations"))
+try:
+    from guided import binding, scope, workflow
+    from guided.review import adjudicate
+    from guided.storage import digest, load, mkdir, now, read, write
+    from guided.supervisor import Outcome, ProcessSupervisor
+finally:
+    sys.path.pop(0)
+
+
+HTML = b'<meta name="generator" content="WordPress 6.7.1">'
+
+
+@pytest.fixture
+def batch(tmp_path, monkeypatch):
+    monkeypatch.setattr(pwd, "getpwuid", lambda _: SimpleNamespace(pw_name="kamil"))
+    monkeypatch.setattr(scope, "PRIVATE", tmp_path)
+    root = tmp_path / "synthetic-batch"
+    source = tmp_path / "inventory.csv"
+    with source.open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(
+            [
+                "case_id",
+                "normalized_hostname",
+                "registrable_domain",
+                "development_overlap",
+                "public_search_result_url",
+                "source_query",
+                "search_date",
+            ]
+        )
+        for i in range(54):
+            host = f"synthetic-{i:02d}.com"
+            writer.writerow(
+                [
+                    f"case-{i:02d}",
+                    host,
+                    f"synthetic-{i:02d}.com",
+                    "no domain overlap in checked local historical inventories",
+                    f"https://{host}/",
+                    "synthetic fixture",
+                    "2026-01-01",
+                ]
+            )
+    start = now()
+    scope.prepare(
+        root,
+        source,
+        resolver="9.9.9.9",
+        retention=3,
+        starts=start,
+        ends=start + timedelta(minutes=45),
+    )
+    return root
+
+
+def answers(batch, *, confirm):
+    key = digest(read(batch / "control/scope.json"))["sha256"]
+    return iter(["synthetic rights"] * 3 + [f"APPROVE {key[:12]}" if confirm else "NO"])
+
+
+def test_scope_is_offline_and_requires_exact_operator_confirmation(batch):
+    assert len(scope.checked_scope(batch)["cases"]) == 3
+    choice = answers(batch, confirm=False)
+    with pytest.raises(ValueError, match="approval was not given"):
+        workflow.guided_run(batch, ask=lambda _: next(choice), display=lambda _: None)
+    assert not (batch / "control/approval.json").exists()
+
+
+def test_reference_stop_never_issues_wma_approval_and_never_restarts(batch, monkeypatch):
+    seen = []
+
+    def refuse(_root, _supervisor, case, lane, _command):
+        seen.append((case, lane))
+        raise ValueError("synthetic transport stop")
+
+    monkeypatch.setattr(workflow, "worker", refuse)
+    choice = iter([*answers(batch, confirm=True), ""])
+    assert not workflow.guided_run(batch, ask=lambda _: next(choice), display=lambda _: None)
+    assert seen == [("case-00", "reference")]
+    assert not list((batch / "control").glob("*/wma-approval.json"))
+    assert load(batch / "control/stop.json")["state"] == "stopped"
+    choice = answers(batch, confirm=True)
+    with pytest.raises(FileExistsError):
+        workflow.guided_run(batch, ask=lambda _: next(choice), display=lambda _: None)
+
+
+def unresolved_review():
+    return dict(
+        label={
+            "reference": "synthetic",
+            "rationale": "unresolved",
+            "facts": {},
+            "unobservable": [],
+            "eligible": [],
+            "technology": [],
+            "technology_absent": [],
+            "technology_unobservable": [],
+            "qualification": None,
+            "technology_adjudicated": False,
+        },
+        roots=[],
+        statuses=[],
+        support=None,
+        family="",
+        strata={"D02": "", "D03": ""},
+    )
+
+
+def test_all_reference_reviews_sealed_before_wma_and_tamper_stops(batch, monkeypatch):
+    events = []
+    monkeypatch.setattr(workflow, "sleep", lambda _: None)
+
+    def simulate(root, _supervisor, case, lane, _command):
+        if lane == "wma":
+            seal = load(root / "control/reference-seal.json")
+            assert set(entry.split("/")[0] for entry in seal["reference"]) == {
+                "case-00",
+                "case-01",
+                "case-02",
+            }
+            events.append(lane)
+            (root / "reference" / case / "labels.json").write_text("{}")
+            workflow.check_seal(root, load(root / "control/approval.json"))
+        events.append(lane)
+
+    monkeypatch.setattr(workflow, "worker", simulate)
+    monkeypatch.setattr(workflow, "adjudicate", lambda *_: unresolved_review())
+    choice = iter([*answers(batch, confirm=True), ""])
+    assert not workflow.guided_run(batch, ask=lambda _: next(choice), display=lambda _: None)
+    assert events == ["reference", "reference", "reference", "wma"]
+    assert load(batch / "control/stop.json")["reason"] == "reference seal changed"
+    assert not list((batch / "control").glob("case-01/wma-approval.json"))
+
+
+def test_sequential_pilot_measures_reviews_and_reports_unresolved(batch, monkeypatch):
+    historical = batch.parent / "input"
+    historical.mkdir()
+    (historical / "construction-lubuskie.json").write_bytes(b'{"synthetic": "historical input"}')
+    monkeypatch.setattr(workflow, "REPO", batch.parent)
+    events = []
+    monkeypatch.setattr(workflow, "sleep", lambda _: None)
+    monkeypatch.setattr(workflow, "worker", lambda *args: events.append(args[3]))
+    monkeypatch.setattr(workflow, "adjudicate", lambda *_: unresolved_review())
+    monkeypatch.setattr(workflow, "wma_worker", lambda *_: None)
+
+    def score(*_args, **_kwargs):
+        workflow.score_worker(batch)
+        return type("Exit", (), {"returncode": 0})()
+
+    monkeypatch.setattr(workflow, "run", score)
+    choice = iter([*answers(batch, confirm=True), ""])
+    assert workflow.guided_run(batch, ask=lambda _: next(choice), display=lambda _: None)
+    assert events == ["reference"] * 3 + ["wma"] * 3
+    measurement = load(batch / "control/measurement.json")
+    assert set(measurement["seconds"]) == {"automated", "operator", "final_review"}
+    assert measurement["calibration_cases"] == 3 and measurement["planned_cohort"] == 54
+    assert all(value >= 0 for value in measurement["seconds"].values())
+    assert load(batch / "control/retention-inventory.json")["owner"] == "kamil"
+    assert load(batch / "control/artifact-binding.json")["datasets"]["D02"]["admitted"] == 0
+
+
+def test_worksheet_defaults_to_explicit_unresolved(tmp_path):
+    inputs = iter([""] * 9 + ["CONFIRM"])
+    label = adjudicate(tmp_path, ask=lambda _: next(inputs), display=lambda _: None)["label"]
+    assert label["qualification"] is None and not label["technology_adjudicated"]
+    assert (tmp_path / "review.txt").is_file()
+
+
+def test_bound_native_bytes_replay_both_datasets(tmp_path, monkeypatch, boundary_setup):
+    root, case = tmp_path, "synthetic"
+    for folder in ("wma", "reference", "scoring"):
+        mkdir(root / folder)
+    mkdir(root / "wma" / case)
+    mkdir(root / "reference" / case)
+    case_dir = root / "wma" / case
+    ca, trusted, _ = certificate_fixture(case_dir, hostname=HOST)
+    monkeypatch.setattr(
+        evaluation_replay, "trust_bundle", lambda: (ca, "synthetic", digest(ca)["sha256"])
+    )
+    monkeypatch.setattr(binding, "POLICY", evaluation_replay.policy_pins())
+    plan, approval, _output = documents(case_dir)
+    fake_resolvers(monkeypatch, BoundedResolver())
+    with Boundary(
+        [Wire(page(HTML)), Wire(page(status=204), context=trusted), Wire(context=trusted)], ca
+    ):
+        result = evaluation_collection.collect(plan, approval, allow_network=True)
+    assert result is not None
+    data = workflow.admit(plan, approval)
+    data["captured_at"] = now().isoformat()
+    support = dict(
+        origin=f"http://{HOST}",
+        hop=0,
+        peer="8.8.8.8",
+        observed_at=now().isoformat(),
+        sha256=sha256(HTML).hexdigest(),
+    )
+    frozen = unresolved_review()
+    frozen.update(
+        family="synthetic-family",
+        strata={"D02": "cms", "D03": "informational"},
+        roots=[support],
+        support=support,
+        statuses=[dict(support, status=200)],
+    )
+    frozen["label"].update(
+        technology=["wordpress"], technology_adjudicated=True, qualification="CANDIDATE"
+    )
+    write(root / "reference" / case / "labels.json", frozen)
+    results = binding.bind(root, {case: data}, regression_sha256=sha256(b"development").hexdigest())
+    binding.score_bound(root, results)
+    for dataset in results:
+        assert results[dataset]["status"] == "bound"
+        report = load(root / "scoring" / dataset / "report.json")
+        assert report["prediction_mode"] == "verified_artifacts"
+        assert not report["minimum_met"]
+        if dataset == "D02":
+            assert report["technology_micro"]["tp"] == 1
+        else:
+            assert report["qualification_agreement"] == 1
+
+
+def test_worker_deadline_kills_synthetic_process_and_records_start(tmp_path):
+    start = now()
+    pid = tmp_path / "child"
+    program = (
+        "from pathlib import Path; import os,time; "
+        f"Path({str(pid)!r}).write_text(str(os.getpid())); time.sleep(20)"
+    )
+    with ProcessSupervisor(tmp_path) as control:
+        assert (
+            control.worker(
+                "reference",
+                [sys.executable, "-c", program],
+                (start - timedelta(seconds=1), start + timedelta(seconds=5)),
+                0.4,
+                lambda: False,
+            )
+            is Outcome.STOP
+        )
+        assert control.child is not None
+        child = control.child
+        control.terminate()
+    assert child.returncode is not None and not (tmp_path / "reference-exit.json").exists()
+
+
+def test_wma_stop_preserves_reference_seal_and_cancels_the_queue(batch, monkeypatch):
+    events = []
+    monkeypatch.setattr(workflow, "sleep", lambda _: None)
+    monkeypatch.setattr(workflow, "adjudicate", lambda *_: unresolved_review())
+
+    def simulate(_root, _supervisor, case, lane, _command):
+        events.append((case, lane))
+        if lane == "wma":
+            raise ValueError("synthetic native access stop")
+
+    monkeypatch.setattr(workflow, "worker", simulate)
+    choice = iter([*answers(batch, confirm=True), ""])
+    assert not workflow.guided_run(batch, ask=lambda _: next(choice), display=lambda _: None)
+    assert events == [
+        ("case-00", "reference"),
+        ("case-01", "reference"),
+        ("case-02", "reference"),
+        ("case-00", "wma"),
+    ]
+    workflow.check_seal(batch, load(batch / "control/approval.json"))
+    assert not list((batch / "control").glob("case-01/wma-approval.json"))
+
+
+def test_duplicate_reference_capture_needs_independent_family_adjudication():
+    reviews = dict(
+        a=dict(family="different-family-1", roots=[dict(sha256="same")]),
+        b=dict(family="different-family-2", roots=[dict(sha256="same")]),
+        c=dict(family="different-family-3", roots=[]),
+    )
+    assert workflow.duplicate_cases(reviews) == ["a", "b"]
+
+
+def test_expired_review_cannot_write_approval_or_attempt(batch, monkeypatch):
+    expired_at = now() + timedelta(days=2)
+    monkeypatch.setattr(workflow, "now", lambda: expired_at)
+    choice = answers(batch, confirm=True)
+    with pytest.raises(ValueError, match="window expired"):
+        workflow.guided_run(batch, ask=lambda _: next(choice), display=lambda _: None)
+    assert not (batch / "control/approval.json").exists()
+    assert not (batch / "control/attempt.json").exists()
+
+
+def rehash_plan(batch):
+    control = batch / "control"
+    path = control / "case-00/wma-plan.json"
+    plan = load(path)
+    plan["connections"] -= 1
+    raw = json.dumps(plan).encode()
+    path.write_bytes(raw)
+    scope_path = control / "scope.json"
+    edited = load(scope_path)
+    edited["cases"]["case-00"]["wma"] = digest(raw)
+    scope_path.write_text(json.dumps(edited))
+
+
+def test_changed_displayed_scope_never_issues_approval(batch):
+    choice = answers(batch, confirm=True)
+
+    def answer(prompt):
+        if prompt.startswith("Type APPROVE"):
+            rehash_plan(batch)
+        return next(choice)
+
+    with pytest.raises(ValueError, match="approved scope changed"):
+        workflow.guided_run(batch, ask=answer, display=lambda _: None)
+    assert not (batch / "control/approval.json").exists()
+    assert not (batch / "control/attempt.json").exists()
+
+
+def test_rehashed_plan_after_freeze_never_issues_wma_approval(batch, monkeypatch):
+    seen = []
+    original = workflow.issue_wma
+
+    def changed(root, case, approval):
+        rehash_plan(root)
+        return original(root, case, approval)
+
+    monkeypatch.setattr(workflow, "issue_wma", changed)
+    monkeypatch.setattr(workflow, "worker", lambda *args: seen.append(args[3]))
+    monkeypatch.setattr(workflow, "adjudicate", lambda *_: unresolved_review())
+    monkeypatch.setattr(workflow, "sleep", lambda _: None)
+    choice = iter([*answers(batch, confirm=True), ""])
+    assert not workflow.guided_run(batch, ask=lambda _: next(choice), display=lambda _: None)
+    assert seen == ["reference"] * 3
+    assert not list((batch / "control").glob("*/wma-approval.json"))
+    assert load(batch / "control/stop.json")["reason"] == "approved scope changed"
+
+
+def test_ordinary_operator_identity_is_required(batch, monkeypatch):
+    monkeypatch.setattr(pwd, "getpwuid", lambda _: SimpleNamespace(pw_name="other"))
+    with pytest.raises(ValueError, match="designated project operator"):
+        workflow.guided_run(batch)
+    assert not (batch / "control/approval.json").exists()
+
+
+@pytest.mark.parametrize("kind", ["match", "missing", "different-peer"])
+def test_reference_status_denominator(kind):
+    origin, timestamp = "https://example.com", now().isoformat()
+    ref = unresolved_review()
+    ref["statuses"] = [
+        dict(origin=origin, observed_at=timestamp, hop=0, peer="8.8.8.8", status=200)
+    ]
+    native = {
+        "data": {
+            "probes": [
+                {
+                    "initial_origin": origin,
+                    "hops": [
+                        dict(
+                            origin=origin,
+                            observed_at=timestamp,
+                            hop_id="h1",
+                            tls_verified=True,
+                            peer=dict(peer_ip="8.8.4.4" if kind == "different-peer" else "8.8.8.8"),
+                        )
+                    ],
+                }
+            ]
+        },
+        "evidence": []
+        if kind == "missing"
+        else [dict(attribute="http.status_code", details=dict(hop_id="h1"))],
+    }
+    label, _, counts = binding.reconcile(ref, native)
+    assert counts["selected"] == 1
+    label = Label.model_validate_json(json.dumps(label))
+    prediction = Prediction(
+        input_sha256="a" * 64,
+        facts={"T03:http.status_code.1": 200},
+        completed=frozenset({"T03:http.status_code.1"}),
+        technology=frozenset(),
+        qualification=None,
+        decisive=0,
+        referenced=0,
+        unknown=0,
+    )
+    report = score("M08-D02", {"fixture": (label, prediction)})
+    if kind == "match":
+        assert counts["comparable"] == 1 and not report["discrepancies"]
+    elif kind == "missing":
+        assert counts["comparable"] == counts["missing_mapping"] == 1
+        assert report["discrepancies"][0]["missing"] is True
+    else:
+        assert counts["noncomparable"] == 1 and not label.facts and label.unobservable
