@@ -1,0 +1,239 @@
+"""Materialize scorer inputs from the reference seal and admitted native files."""
+
+import json
+from datetime import datetime
+
+from website_modernization.evaluation import MAX_DATASET, Label, Manifest
+from website_modernization.evaluation_replay import Sources, assess_verified
+
+from .review import json_ready
+from .scope import MAX_FACT_GAP, POLICY
+from .storage import digest, inventory, load, mkdir, now, read, write
+
+
+def reconcile(ref, native):
+    """Match using metadata first. The expected status comes from reference only."""
+    row = dict(ref["label"])
+    facts = {}
+    diagnostics = []
+    data = native.get("data") or {}
+    hops = {
+        (probe["initial_origin"], index, hop["origin"]): hop
+        for probe in data.get("probes", [])
+        for index, hop in enumerate(probe["hops"])
+    }
+    ordinals = {}
+    ordinal = 0
+    for evidence in native.get("evidence", []):
+        if evidence["attribute"] == "http.status_code":
+            ordinal += 1
+            ordinals[evidence.get("details", {}).get("hop_id")] = ordinal
+
+    def locate(record):
+        # The reference journal has no initial-origin identifier for redirected hops.
+        origin = record["origin"]
+        if record["hop"] != 0:
+            return None, "redirected hop has no unambiguous initial-origin locator"
+        hop = hops.get((origin, 0, origin))
+        if not hop or not hop.get("peer"):
+            return None, "native hop or peer unavailable"
+        gap = abs(
+            (
+                datetime.fromisoformat(record["observed_at"])
+                - datetime.fromisoformat(hop["observed_at"])
+            ).total_seconds()
+        )
+        if gap > MAX_FACT_GAP:
+            return None, "time gap exceeds declared comparison window"
+        if record["peer"] != hop["peer"].get("peer_ip"):
+            return None, "different numeric peers"
+        if origin.startswith("https:") and hop.get("tls_verified") is not True:
+            return None, "verified HTTPS contexts differ"
+        return hop, None
+
+    for record in ref["statuses"]:
+        hop, problem = locate(record)
+        if hop:
+            key = ordinals.get(hop["hop_id"])
+            if key is not None:
+                facts[f"T03:http.status_code.{key}"] = record["status"]
+            else:
+                diagnostics.append("Comparable HTTP hop lacks a scalar status mapping.")
+        else:
+            diagnostics.append(problem)
+
+    captures = {
+        item["hop_id"]: item["sha256"] for item in data.get("artifacts", []) if item["complete"]
+    }
+
+    def same_html(root):
+        if not root:
+            return False
+        hop, _ = locate(root)
+        return bool(hop and captures.get(hop["hop_id"]) == root["sha256"])
+
+    if row["technology_adjudicated"] and not same_html(ref["support"]):
+        row["technology_unobservable"] = sorted(
+            set(row["technology_unobservable"] + row["technology"] + row["technology_absent"])
+        )
+        row.update(technology=[], technology_absent=[], technology_adjudicated=False)
+        diagnostics.append("Technology label retained in freeze; matched exact HTML unavailable.")
+    if row["qualification"] is not None and (
+        diagnostics or not ref["roots"] or not all(same_html(root) for root in ref["roots"])
+    ):
+        row["qualification"] = None
+        diagnostics.append(
+            "Qualification retained in freeze; comparable input context insufficient."
+        )
+    row.update(facts=facts, eligible=sorted(facts))
+    return row, list(dict.fromkeys(diagnostics))
+
+
+def add_artifact(destination, source, expected):
+    raw = read(source)
+    if digest(raw) != expected:
+        raise ValueError("admitted artifact changed")
+    return dict(name=destination.name, **write(destination, raw))
+
+
+def bind(root, cases, *, regression_sha256, holdout_conflicts=()):
+    results = {}
+    for dataset in ("D02", "D03"):
+        target = root / "scoring" / dataset
+        mkdir(target)
+        rows, sources, missing, diagnostics = [], {}, [], {}
+        native_bytes = 0
+        for case, intake in cases.items():
+            ref = load(root / "reference" / case / "labels.json")
+            if case in holdout_conflicts:
+                diagnostics[case] = [
+                    "Shared family or exact reference capture requires adjudication."
+                ]
+                missing.append(case)
+                continue
+            if not intake or not ref["family"] or not ref["strata"][dataset]:
+                missing.append(case)
+                continue
+            run = root / "wma" / case / "intake/discovery" / intake["run_id"]
+            t03, t06 = intake["t03"], intake["t06"]
+            if dataset == "D02" and t03 is None:
+                missing.append(case)
+                continue
+            http = load(run / "tools" / (t03["identity"] + ".json")) if t03 else {}
+            label, diagnostics[case] = reconcile(ref, http)
+            if dataset == "D02":
+                label["qualification"] = None
+            else:
+                label.update(
+                    technology=[],
+                    technology_absent=[],
+                    technology_unobservable=[],
+                    technology_adjudicated=False,
+                )
+            label = Label.model_validate_json(json.dumps(label))
+            label_ref = dict(
+                name=f"{case}-label",
+                **write(
+                    target / f"{case}-label",
+                    json_ready(label),
+                ),
+            )
+            if dataset == "D02":
+                input_path = run / "tools" / (t03["identity"] + ".json")
+                input_ref = add_artifact(
+                    target / f"{case}-input",
+                    input_path,
+                    {key: t03[key] for key in ("sha256", "bytes")},
+                )
+                if t06 and load(run / "tools" / (t06["identity"] + ".json")).get("data"):
+                    result_ref = add_artifact(
+                        target / f"{case}-t06",
+                        run / "tools" / (t06["identity"] + ".json"),
+                        {key: t06[key] for key in ("sha256", "bytes")},
+                    )
+                    sources[case] = dict(kind="capture", result=result_ref)
+                    native_bytes += result_ref["bytes"]
+            else:
+                input_ref = add_artifact(
+                    target / f"{case}-input",
+                    run.parents[1] / "input.json",
+                    intake["input"],
+                )
+                copied = target / run.name
+                mkdir(copied)
+                for name, metadata in intake["files"].items():
+                    path = copied / name
+                    for parent in reversed(path.parents):
+                        if parent.is_relative_to(copied) and not parent.exists():
+                            mkdir(parent)
+                    add_artifact(path, run / name, metadata)
+                if inventory(copied) != intake["files"]:
+                    raise ValueError("native run copy differs")
+                native_bytes += intake["run_disk_bytes"]
+                sources[case] = dict(
+                    kind="discovery",
+                    run_id=intake["run_id"],
+                    audit_id=intake["audit_id"],
+                    manifest_sha256=intake["files"]["run.json"]["sha256"],
+                )
+            rows.append(
+                dict(
+                    case_id=case,
+                    stratum=ref["strata"][dataset],
+                    source_family=ref["family"],
+                    rights_ref=f"rights-{case}",
+                    captured_at=intake["captured_at"],
+                    input=input_ref,
+                    label=label_ref,
+                    audit_id=intake["audit_id"] if dataset == "D03" else None,
+                )
+            )
+        size = native_bytes + sum(row["input"]["bytes"] + row["label"]["bytes"] for row in rows)
+        result = dict(
+            admitted=len(rows),
+            outside_scorer=missing,
+            projected_read_bytes=size,
+            comparability=diagnostics,
+            status="no admitted cases",
+        )
+        if size > MAX_DATASET:
+            result["status"] = "verified read budget exceeded"
+        elif rows:
+            manifest = Manifest.model_validate_json(
+                json.dumps(
+                    dict(
+                        dataset=f"M08-{dataset}",
+                        version="guided-pilot",
+                        frozen_at=now().isoformat(),
+                        reviewer="kamil",
+                        policy_pins=POLICY,
+                        cases=rows,
+                        regression_input_hashes=[regression_sha256],
+                        regression_families=["historical-construction-v01"],
+                    )
+                )
+            )
+            manifest_pin = write(target / "manifest.json", manifest.model_dump_json().encode())
+            index = Sources.model_validate_json(
+                json.dumps(
+                    dict(
+                        manifest_sha256=manifest_pin["sha256"],
+                        cases=sources,
+                    )
+                )
+            )
+            index_pin = write(target / "verified-sources.json", index.model_dump_json().encode())
+            result.update(status="bound", manifest=manifest_pin, sources=index_pin)
+        results[dataset] = result
+    return results
+
+
+def score_bound(root, binding):
+    for dataset, status in binding.items():
+        if status["status"] == "bound":
+            report = assess_verified(
+                root / "scoring" / dataset,
+                status["manifest"]["sha256"],
+                status["sources"]["sha256"],
+            )
+            write(root / "scoring" / dataset / "report.json", report)
