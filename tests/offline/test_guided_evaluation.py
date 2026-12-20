@@ -156,6 +156,10 @@ def test_all_reference_reviews_sealed_before_wma_and_tamper_stops(batch, monkeyp
 
 
 def test_sequential_pilot_measures_reviews_and_reports_unresolved(batch, monkeypatch):
+    historical = batch.parent / "input"
+    historical.mkdir()
+    (historical / "construction-lubuskie.json").write_bytes(b'{"synthetic": "historical input"}')
+    monkeypatch.setattr(workflow, "REPO", batch.parent)
     events = []
     monkeypatch.setattr(workflow, "sleep", lambda _: None)
     monkeypatch.setattr(workflow, "worker", lambda *args: events.append(args[3]))

@@ -69,5 +69,5 @@ Review this alongside the [proposed procedure](m08-guided-procedure.md). Neither
 | --- | --- |
 | CR-M08GUIDED-001 | Bind the displayed snapshot and full digest. Recheck exact scope, plans and pins at issuance and lane launch. The native grant uses the previously approved plan digest. Tests cover edits during confirmation and a consistently rehashed plan after the freeze. |
 | CR-M08GUIDED-002 | Require consistent A/AAAA and alias proof with public addresses, explicit negative TTL evidence for NODATA, and monotonic expiry through connect and before application data. Guarded wire tests cover safe success, malformed or expired proof, cancellation, refusal and peer mismatches. |
-| CR-M08GUIDED-003 | Tests set the synthetic operator identity explicitly and check rejection for a different identity. Production still requires the designated account. |
+| CR-M08GUIDED-003 | Tests set a synthetic operator identity and historical input, and check rejection for a different identity. Production still requires the designated account and the private historical input. |
 | CR-M08GUIDED-004 | Count context-matched statuses without a scalar mapping as missing comparable predictions. Report selected statuses, comparable statuses, missing mappings, noncomparable context and cases outside scoring separately. |
