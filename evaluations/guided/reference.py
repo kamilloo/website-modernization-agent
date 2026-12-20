@@ -15,7 +15,7 @@ import dns.rdatatype
 
 from website_modernization.network.policy import address_disposition, checked_hostname
 
-VERSION = "reference-stdlib-dns-1"
+VERSION = "reference-stdlib-dns-2"
 DNS_CAP = 65537
 HTTP_CAP = 768 * 1024
 HEADER_CAP = 32 * 1024
@@ -101,7 +101,12 @@ class Session:
     def peer(self, channel, address, port):
         self.remaining()
         actual = channel.getpeername()
-        if actual[:2] != (address, port) or (len(actual) == 4 and actual[3] != 0):
+        if (
+            not isinstance(actual, tuple)
+            or len(actual) != (4 if ip_address(address).version == 6 else 2)
+            or actual[:2] != (address, port)
+            or (len(actual) == 4 and actual[3] != 0)
+        ):
             raise Stop("peer mismatch or scope")
         self.remaining()
 
@@ -133,7 +138,7 @@ class Session:
             raw = channel.recv(65536)
             self.remaining()
         reply = dns.message.from_wire(raw)
-        if not query.is_response(reply):
+        if not query.is_response(reply) or reply.question != query.question:
             raise Stop("DNS reply mismatch")
         self.keep(
             "dns",
@@ -163,16 +168,58 @@ class Session:
         return reply
 
     def address(self, host):
-        answers = []
+        started = self.clock()
+        addresses = []
+        ttl = 60
+        previous = None
         for kind in ("A", "AAAA"):
             response = self.dns(host + ".", kind)
-            if response.rcode() == dns.rcode.NOERROR:
-                chain = response.resolve_chaining()
-                if chain.answer is not None:
-                    answers.extend(item.address for item in chain.answer)
-        if not answers:
+            if response.rcode() != dns.rcode.NOERROR:
+                raise Stop("address family lacks positive or NODATA proof")
+            chain = response.resolve_chaining()
+            aliases = tuple(
+                (rrset.name.canonicalize(), rrset[0].target.canonicalize())
+                for rrset in chain.cnames
+                if len(rrset) == 1
+            )
+            expected = len(chain.cnames) + (chain.answer is not None)
+            if (
+                len(aliases) != len(chain.cnames)
+                or len(response.answer) != expected
+                or (previous is not None and aliases != previous)
+            ):
+                raise Stop("inconsistent address alias proof")
+            previous = aliases
+            if chain.answer is None:
+                authority = [
+                    rrset
+                    for rrset in response.authority
+                    if rrset.rdclass == response.question[0].rdclass
+                    and chain.canonical_name.is_subdomain(rrset.name)
+                ]
+                soa = [rrset for rrset in authority if rrset.rdtype == dns.rdatatype.SOA]
+                if not soa or any(len(rrset) != 1 for rrset in soa):
+                    raise Stop("NODATA lacks an authoritative negative TTL")
+                if any(
+                    rrset.rdtype == dns.rdatatype.NS
+                    and len(rrset.name.labels) > max(len(record.name.labels) for record in soa)
+                    for rrset in authority
+                ):
+                    raise Stop("NODATA contains a closer referral")
+            else:
+                addresses.extend(item.address for item in chain.answer)
+            ttl = min(ttl, chain.minimum_ttl)
+        expiry = started + ttl
+        self.proof_remaining(expiry)
+        if not addresses:
             raise Stop("no public address proof")
-        return min(answers, key=lambda a: (ip_address(a).version, int(ip_address(a))))
+        return min(addresses, key=lambda a: (ip_address(a).version, int(ip_address(a)))), expiry
+
+    def proof_remaining(self, expiry):
+        remaining = min(self.remaining(), expiry - self.clock())
+        if remaining <= 0:
+            raise Stop("address proof expired")
+        return remaining
 
     def _exchange(self, scheme, host, hop):
         self.remaining()
@@ -187,19 +234,20 @@ class Session:
             if self.clock() < self.next_connection:
                 raise Stop("connection pacing")
         self.reserve(HTTP_CAP)
-        address = self.address(host)
+        address, expiry = self.address(host)
         port = 443 if scheme == "https" else 80
         family = socket.AF_INET if ip_address(address).version == 4 else socket.AF_INET6
-        self.connections += 1
-        self.next_connection = self.clock() + 2
         facts = dict(origin=f"{scheme}://{host}", hop=hop, peer=address, port=port)
         with self.open_socket(family, socket.SOCK_STREAM) as tcp:
-            tcp.settimeout(self.remaining())
+            tcp.settimeout(self.proof_remaining(expiry))
+            self.connections += 1
+            self.next_connection = self.clock() + 2
             tcp.connect((address, port))
+            self.proof_remaining(expiry)
             self.peer(tcp, address, port)
             if scheme == "http":
-                return self._http(tcp, host, facts)
-            tcp.settimeout(self.remaining())
+                return self._http(tcp, host, facts, expiry)
+            tcp.settimeout(self.proof_remaining(expiry))
             with self.context.wrap_socket(tcp, server_hostname=host) as tls:
                 self.peer(tls, address, port)
                 cert = tls.getpeercert()
@@ -216,10 +264,10 @@ class Session:
                     ),
                     tls.getpeercert(True),
                 )
-                return self._http(tls, host, facts)
+                return self._http(tls, host, facts, expiry)
 
-    def _http(self, channel, host, facts):
-        channel.settimeout(self.remaining())
+    def _http(self, channel, host, facts, expiry):
+        channel.settimeout(self.proof_remaining(expiry))
         channel.sendall(
             f"GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n"
             "Accept-Encoding: identity\r\nUser-Agent: WMA-independent-reference/1\r\n\r\n".encode(

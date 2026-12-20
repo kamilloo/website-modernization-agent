@@ -15,7 +15,7 @@ from .binding import bind, score_bound
 from .custody import ReferenceJournal, admit
 from .reference import VERSION, Session, observe
 from .review import adjudicate
-from .scope import REPO, REVISION, checked_scope, window
+from .scope import REPO, REVISION, checked_plan, checked_scope, window
 from .storage import digest, inventory, load, now, read, write
 from .supervisor import Outcome, ProcessSupervisor
 
@@ -24,11 +24,9 @@ USER = "kamil"
 
 
 def verify_approval(root):
-    scope = checked_scope(root)
     approval = load(root / "control/approval.json")
-    if approval["scope"] != digest(read(root / "control/scope.json")) or (
-        approval["operator"] != USER or set(approval["access"]) != set(scope["cases"])
-    ):
+    scope = checked_scope(root, approval["scope"])
+    if approval["operator"] != USER or set(approval["access"]) != set(scope["cases"]):
         raise ValueError("operator decision does not bind this scope")
     return approval, scope
 
@@ -52,7 +50,7 @@ def reference_worker(root, case):
     case_root = root / "control" / case
     if not (case_root / "reference-start.json").is_file():
         raise ValueError("reference requires the supervised start")
-    ref = load(case_root / "reference-plan.json")
+    ref = checked_plan(root, case, "reference", scope["cases"][case])
     start, stop = window(ref)
     if not start <= now() < stop:
         raise ValueError("reference approval expired")
@@ -84,13 +82,13 @@ def reference_worker(root, case):
     )
 
 
-def display_scope(root, scope, display):
+def display_scope(root, scope, display, snapshot):
     display("PRIVATE scope review. Initial three cases only.")
     display("Maximum batch: 480 DNS attempts, 96 target connections, 96 MiB reservations.")
     display("Active lane ceilings: 300 s reference and 600 s WMA per case. Serial root GET only.")
     display("This decision also confirms the revised procedure has been reviewed.")
     for case, record in scope["cases"].items():
-        plan = load(root / "control" / case / "wma-plan.json")
+        plan = checked_plan(root, case, "wma", record)
         display(
             f"\n{case} Recruit: {record['recruitment']} ({record['search_date']})\n"
             f"Hosts: {', '.join(plan['hosts'])}  Resolver: {plan['resolver']['address']}:53\n"
@@ -100,14 +98,17 @@ def display_scope(root, scope, display):
             f"WMA SHA-256 {record['wma']['sha256']}\n"
             f"Reference SHA-256 {record['reference']['sha256']}",
         )
-    decision = digest(read(root / "control/scope.json"))["sha256"]
+    decision = snapshot["sha256"]
     display(f"Batch SHA-256 {decision}")
     return decision
 
 
 def worker(root, supervisor, case, lane, command):
     case_root = root / "control" / case
-    plan = load(case_root / f"{lane}-plan.json")
+    approval, scope = verify_approval(root)
+    if lane == "wma":
+        check_seal(root, approval)
+    plan = checked_plan(root, case, lane, scope["cases"][case])
     with ProcessSupervisor(case_root) as process:
         try:
             result = process.worker(
@@ -123,9 +124,10 @@ def worker(root, supervisor, case, lane, command):
 
 def issue_wma(root, case, approval):
     check_seal(root, approval)
-    scope = checked_scope(root)
+    scope = checked_scope(root, approval["scope"])
     control = root / "control" / case
-    plan = load(control / "wma-plan.json")
+    entry = scope["cases"][case]
+    plan = checked_plan(root, case, "wma", entry)
     if not window(plan)[0] <= now() < window(plan)[1]:
         raise ValueError("WMA collection outside approved window")
     info = Path(plan["approval_ledger"]).lstat()
@@ -134,7 +136,7 @@ def issue_wma(root, case, approval):
     path = control / "wma-approval.json"
     grant = CollectionApproval(
         purpose="m08-public-evaluation",
-        plan_sha256=digest(read(control / "wma-plan.json"))["sha256"],
+        plan_sha256=entry["wma"]["sha256"],
         revision=REVISION,
         authorization_id=approval["scope"]["sha256"],
         reviewer=USER,
@@ -226,6 +228,8 @@ def final_report(root, scope, times, reason):
             f"{len(result['outside_scorer'])} outside scorer; "
             f"{result['projected_read_bytes']} estimated read bytes.",
         )
+        for case, counts in result["factual_coverage"].items():
+            lines.append(f"  {case} reference HTTP status coverage: {counts}")
         for case, notes in result["comparability"].items():
             lines.extend(f"  {case}: {note}" for note in notes)
         path = root / "scoring" / dataset / "report.json"
@@ -280,14 +284,15 @@ def guided_run(root, *, ask=input, display=print):
     if pwd.getpwuid(os.geteuid()).pw_name != USER:
         raise ValueError("run under the designated project operator")
     preflight_started = monotonic()
-    scope = checked_scope(root)
+    snapshot = digest(read(root / "control/scope.json"))
+    scope = checked_scope(root, snapshot)
     preflight_seconds = monotonic() - preflight_started
     control_dir = root / "control"
     review = ReviewTimer(ask, display)
     ask = review.prompt
     display("Enter :pause at any review prompt to exclude a break from review time.")
     start_review = review.snapshot()
-    key = display_scope(root, scope, display)
+    key = display_scope(root, scope, display, snapshot)
     access = {}
     for case in scope["cases"]:
         access[case] = ask(f"{case} public-root access and exact evidence reuse basis: ").strip()
@@ -297,16 +302,17 @@ def guided_run(root, *, ask=input, display=print):
         f"Type APPROVE {key[:12]} after confirming scope, procedure and retention: "
     ).strip() != (f"APPROVE {key[:12]}"):
         raise ValueError("exact batch approval was not given")
+    scope = checked_scope(root, snapshot)
     approved_at = now()
     for case in scope["cases"]:
         for lane in ("reference", "wma"):
-            start, end = window(load(control_dir / case / f"{lane}-plan.json"))
+            start, end = window(checked_plan(root, case, lane, scope["cases"][case]))
             if not start <= approved_at < end:
                 raise ValueError("reviewed batch window expired or has not started")
     times = dict(operator=review.snapshot() - start_review, automated=preflight_seconds)
     approval = dict(
         operator=USER,
-        scope=digest(read(control_dir / "scope.json")),
+        scope=snapshot,
         access=access,
         approved_at=approved_at.isoformat(),
     )
@@ -315,6 +321,7 @@ def guided_run(root, *, ask=input, display=print):
         supervisor.record("attempt.json", state="claimed")
         if supervisor.cancelled():
             raise ValueError("batch cancelled before issuance")
+        checked_scope(root, snapshot)
         write(control_dir / "approval.json", approval)
         first = now()
         retention = min(

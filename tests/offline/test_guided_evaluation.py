@@ -1,10 +1,13 @@
 """Guided M08 contract tests using synthetic sources and socket-denied workers."""
 
 import csv
+import json
+import pwd
 import sys
 from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from discovery_cases import HOST, page
@@ -14,6 +17,7 @@ from test_evaluation_collection import boundary_setup as boundary_setup
 from web_smoke import Boundary, Wire, certificate_fixture
 
 from website_modernization import evaluation_collection, evaluation_replay
+from website_modernization.evaluation import Label, Prediction, score
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evaluations"))
 try:
@@ -30,6 +34,7 @@ HTML = b'<meta name="generator" content="WordPress 6.7.1">'
 
 @pytest.fixture
 def batch(tmp_path, monkeypatch):
+    monkeypatch.setattr(pwd, "getpwuid", lambda _: SimpleNamespace(pw_name="kamil"))
     monkeypatch.setattr(scope, "PRIVATE", tmp_path)
     root = tmp_path / "synthetic-batch"
     source = tmp_path / "inventory.csv"
@@ -297,3 +302,107 @@ def test_expired_review_cannot_write_approval_or_attempt(batch, monkeypatch):
         workflow.guided_run(batch, ask=lambda _: next(choice), display=lambda _: None)
     assert not (batch / "control/approval.json").exists()
     assert not (batch / "control/attempt.json").exists()
+
+
+def rehash_plan(batch):
+    control = batch / "control"
+    path = control / "case-00/wma-plan.json"
+    plan = load(path)
+    plan["connections"] -= 1
+    raw = json.dumps(plan).encode()
+    path.write_bytes(raw)
+    scope_path = control / "scope.json"
+    edited = load(scope_path)
+    edited["cases"]["case-00"]["wma"] = digest(raw)
+    scope_path.write_text(json.dumps(edited))
+
+
+def test_changed_displayed_scope_never_issues_approval(batch):
+    choice = answers(batch, confirm=True)
+
+    def answer(prompt):
+        if prompt.startswith("Type APPROVE"):
+            rehash_plan(batch)
+        return next(choice)
+
+    with pytest.raises(ValueError, match="approved scope changed"):
+        workflow.guided_run(batch, ask=answer, display=lambda _: None)
+    assert not (batch / "control/approval.json").exists()
+    assert not (batch / "control/attempt.json").exists()
+
+
+def test_rehashed_plan_after_freeze_never_issues_wma_approval(batch, monkeypatch):
+    seen = []
+    original = workflow.issue_wma
+
+    def changed(root, case, approval):
+        rehash_plan(root)
+        return original(root, case, approval)
+
+    monkeypatch.setattr(workflow, "issue_wma", changed)
+    monkeypatch.setattr(workflow, "worker", lambda *args: seen.append(args[3]))
+    monkeypatch.setattr(workflow, "adjudicate", lambda *_: unresolved_review())
+    monkeypatch.setattr(workflow, "sleep", lambda _: None)
+    choice = iter([*answers(batch, confirm=True), ""])
+    assert not workflow.guided_run(batch, ask=lambda _: next(choice), display=lambda _: None)
+    assert seen == ["reference"] * 3
+    assert not list((batch / "control").glob("*/wma-approval.json"))
+    assert load(batch / "control/stop.json")["reason"] == "approved scope changed"
+
+
+def test_ordinary_operator_identity_is_required(batch, monkeypatch):
+    monkeypatch.setattr(pwd, "getpwuid", lambda _: SimpleNamespace(pw_name="other"))
+    with pytest.raises(ValueError, match="designated project operator"):
+        workflow.guided_run(batch)
+    assert not (batch / "control/approval.json").exists()
+
+
+@pytest.mark.parametrize("kind", ["match", "missing", "different-peer"])
+def test_reference_status_denominator(kind):
+    origin, timestamp = "https://example.com", now().isoformat()
+    ref = unresolved_review()
+    ref["statuses"] = [
+        dict(origin=origin, observed_at=timestamp, hop=0, peer="8.8.8.8", status=200)
+    ]
+    native = {
+        "data": {
+            "probes": [
+                {
+                    "initial_origin": origin,
+                    "hops": [
+                        dict(
+                            origin=origin,
+                            observed_at=timestamp,
+                            hop_id="h1",
+                            tls_verified=True,
+                            peer=dict(peer_ip="8.8.4.4" if kind == "different-peer" else "8.8.8.8"),
+                        )
+                    ],
+                }
+            ]
+        },
+        "evidence": []
+        if kind == "missing"
+        else [dict(attribute="http.status_code", details=dict(hop_id="h1"))],
+    }
+    label, _, counts = binding.reconcile(ref, native)
+    assert counts["selected"] == 1
+    label = Label.model_validate_json(json.dumps(label))
+    prediction = Prediction(
+        input_sha256="a" * 64,
+        facts={"T03:http.status_code.1": 200},
+        completed=frozenset({"T03:http.status_code.1"}),
+        technology=frozenset(),
+        qualification=None,
+        decisive=0,
+        referenced=0,
+        unknown=0,
+    )
+    report = score("M08-D02", {"fixture": (label, prediction)})
+    if kind == "match":
+        assert counts["comparable"] == 1 and not report["discrepancies"]
+    elif kind == "missing":
+        assert counts["comparable"] == counts["missing_mapping"] == 1
+        assert report["discrepancies"][0]["missing"] is True
+    else:
+        assert counts["noncomparable"] == 1 and not label.facts and label.unobservable

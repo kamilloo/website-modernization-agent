@@ -16,6 +16,8 @@ def reconcile(ref, native):
     row = dict(ref["label"])
     facts = {}
     diagnostics = []
+    unobservable = set(row["unobservable"])
+    counts = dict(selected=len(ref["statuses"]), comparable=0, missing_mapping=0, noncomparable=0)
     data = native.get("data") or {}
     hops = {
         (probe["initial_origin"], index, hop["origin"]): hop
@@ -51,16 +53,25 @@ def reconcile(ref, native):
             return None, "verified HTTPS contexts differ"
         return hop, None
 
-    for record in ref["statuses"]:
+    for index, record in enumerate(ref["statuses"], 1):
         hop, problem = locate(record)
-        if hop:
-            key = ordinals.get(hop["hop_id"])
-            if key is not None:
-                facts[f"T03:http.status_code.{key}"] = record["status"]
-            else:
-                diagnostics.append("Comparable HTTP hop lacks a scalar status mapping.")
-        else:
+        if hop is None:
+            unobservable.add(f"T03:http.status_code.noncomparable-{index}")
+            counts["noncomparable"] += 1
             diagnostics.append(problem)
+            continue
+        counts["comparable"] += 1
+        key = ordinals.get(hop["hop_id"])
+        if key is None:
+            # Replay only emits numeric ordinals. Keep this expected fact in the
+            # denominator without letting it match an unrelated prediction.
+            key = f"missing-{index}"
+            counts["missing_mapping"] += 1
+            diagnostics.append("Comparable HTTP status is missing from the native scalar mapping.")
+        fact = f"T03:http.status_code.{key}"
+        if fact in facts:
+            raise ValueError("ambiguous reference status mapping")
+        facts[fact] = record["status"]
 
     captures = {
         item["hop_id"]: item["sha256"] for item in data.get("artifacts", []) if item["complete"]
@@ -85,8 +96,8 @@ def reconcile(ref, native):
         diagnostics.append(
             "Qualification retained in freeze; comparable input context insufficient."
         )
-    row.update(facts=facts, eligible=sorted(facts))
-    return row, list(dict.fromkeys(diagnostics))
+    row.update(facts=facts, eligible=sorted(facts), unobservable=sorted(unobservable))
+    return row, list(dict.fromkeys(diagnostics)), counts
 
 
 def add_artifact(destination, source, expected):
@@ -103,8 +114,12 @@ def bind(root, cases, *, regression_sha256, holdout_conflicts=()):
         mkdir(target)
         rows, sources, missing, diagnostics = [], {}, [], {}
         native_bytes = 0
+        fact_counts = {}
         for case, intake in cases.items():
             ref = load(root / "reference" / case / "labels.json")
+            fact_counts[case] = dict(
+                selected=len(ref["statuses"]), outside_scorer=len(ref["statuses"])
+            )
             if case in holdout_conflicts:
                 diagnostics[case] = [
                     "Shared family or exact reference capture requires adjudication."
@@ -120,7 +135,7 @@ def bind(root, cases, *, regression_sha256, holdout_conflicts=()):
                 missing.append(case)
                 continue
             http = load(run / "tools" / (t03["identity"] + ".json")) if t03 else {}
-            label, diagnostics[case] = reconcile(ref, http)
+            label, diagnostics[case], fact_counts[case] = reconcile(ref, http)
             if dataset == "D02":
                 label["qualification"] = None
             else:
@@ -194,6 +209,7 @@ def bind(root, cases, *, regression_sha256, holdout_conflicts=()):
             outside_scorer=missing,
             projected_read_bytes=size,
             comparability=diagnostics,
+            factual_coverage=fact_counts,
             status="no admitted cases",
         )
         if size > MAX_DATASET:

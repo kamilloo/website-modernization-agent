@@ -15,7 +15,7 @@ from website_modernization.models.web import web_hosts
 from website_modernization.pilot import implementation_sha256
 
 from .reference import VERSION
-from .storage import digest, load, mkdir, now, read, write
+from .storage import digest, mkdir, now, read, write
 
 REVISION = "1d531921ab6f87113d4fd665af25d15514bfcff1"
 IMPLEMENTATION = "b1663e3579bbb4770f56a78a87caf965cd1bc332ec203bb3788779fa6fed8af4"
@@ -156,16 +156,25 @@ def prepare(root, inventory_path, *, resolver, retention, starts, ends):
     )
 
 
-def checked_scope(root):
+def checked_plan(root, case, lane, entry):
+    raw = read(root / "control" / case / f"{lane}-plan.json")
+    if digest(raw) != entry[lane]:
+        raise ValueError("prepared plan changed")
+    return json.loads(raw)
+
+
+def checked_scope(root, expected=None):
     check_root(root)
-    scope = load(root / "control/scope.json")
+    raw = read(root / "control/scope.json")
+    if expected is not None and digest(raw) != expected:
+        raise ValueError("approved scope changed")
+    scope = json.loads(raw)
     if len(scope["cases"]) != 3 or scope["pins"] != current_pins():
         raise ValueError("prepared scope or reviewed implementation changed")
     for case, entry in scope["cases"].items():
         control = root / "control" / case
         for lane in ("reference", "wma"):
-            if digest(read(control / f"{lane}-plan.json")) != entry[lane]:
-                raise ValueError("prepared plan changed")
+            checked_plan(root, case, lane, entry)
         collect(control / "wma-plan.json")
         info = (control / "ledger").lstat()
         if [info.st_dev, info.st_ino] != entry["ledger"]:

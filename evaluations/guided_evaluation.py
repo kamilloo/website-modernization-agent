@@ -7,7 +7,7 @@ from datetime import timedelta
 
 from guided.reference import Stop
 from guided.scope import PRIVATE, REPO, check_root, checked_scope, prepare
-from guided.storage import now
+from guided.storage import digest, now, read
 from guided.supervisor import ProcessSupervisor
 from guided.workflow import display_scope, guided_run, reference_worker, score_worker
 
@@ -64,7 +64,8 @@ def main():
                     starts=start,
                     ends=start + timedelta(hours=args.hours),
                 )
-            display_scope(root, checked_scope(root), print)
+            snapshot = digest(read(root / "control/scope.json"))
+            display_scope(root, checked_scope(root, snapshot), print, snapshot)
             print(f"Private batch: {root}")
     except Stop as stop:
         print(f"Reference lane stopped: {stop}", file=sys.stderr)
