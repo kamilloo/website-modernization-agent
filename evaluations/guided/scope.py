@@ -8,7 +8,11 @@ from pathlib import Path
 
 import certifi
 
-from website_modernization.evaluation_collection import CollectionPlan, collect
+from website_modernization.evaluation_collection import (
+    CollectionPlan,
+    collect,
+    require_retention_policy_acceptance,
+)
 from website_modernization.evaluation_replay import policy_pins
 from website_modernization.models.dns import RecordType, query_plan
 from website_modernization.models.web import web_hosts
@@ -17,9 +21,10 @@ from website_modernization.pilot import implementation_sha256
 from .reference import VERSION
 from .storage import digest, mkdir, now, read, write
 
-REVISION = "1d531921ab6f87113d4fd665af25d15514bfcff1"
-IMPLEMENTATION = "b1663e3579bbb4770f56a78a87caf965cd1bc332ec203bb3788779fa6fed8af4"
-POLICY = "932f8b77551ae676652fa6bd1cc0f11fb496ab51b2979255810c0778741543e8"
+# Base revision for offline proposals. Pin the accepted revision before live use.
+REVISION = "65aa00a273348f6aebebfc54231d04168942d0e8"
+ACCEPTED_IMPLEMENTATION = "b1663e3579bbb4770f56a78a87caf965cd1bc332ec203bb3788779fa6fed8af4"
+ACCEPTED_POLICY = "932f8b77551ae676652fa6bd1cc0f11fb496ab51b2979255810c0778741543e8"
 REPO = Path(__file__).resolve().parents[2]
 PRIVATE = REPO / "evaluations/private"
 PROCEDURE = REPO / "docs/evaluation/m08-guided-procedure.md"
@@ -33,11 +38,9 @@ def check_root(root):
 
 
 def current_pins():
-    if implementation_sha256() != IMPLEMENTATION or policy_pins() != POLICY:
-        raise ValueError("use the accepted, locked M08-B-03 installation")
     return dict(
-        implementation=IMPLEMENTATION,
-        policy=POLICY,
+        implementation=implementation_sha256(),
+        policy=policy_pins(),
         revision=REVISION,
         guided={
             p.name: sha256(p.read_bytes()).hexdigest()
@@ -51,11 +54,19 @@ def current_pins():
     )
 
 
-def prepare(root, inventory_path, *, resolver, retention, starts, ends):
+def require_guided_acceptance():
+    require_retention_policy_acceptance()
+    if implementation_sha256() != ACCEPTED_IMPLEMENTATION or policy_pins() != ACCEPTED_POLICY:
+        raise ValueError("use the accepted, locked M08-B-03 installation")
+
+
+def prepare(root, inventory_path, *, resolver, retention, starts, ends, review_days=365):
     check_root(root)
     pins = current_pins()
-    if not 1 <= retention <= 14:
-        raise ValueError("choose a retention period of one to fourteen days")
+    if retention is not None and not 1 <= retention <= 90:
+        raise ValueError("choose a fixed retention period of one to ninety days")
+    if not 1 <= review_days <= 365:
+        raise ValueError("choose a retention review interval of one to 365 days")
     if not starts < ends or ends <= now() or ends - starts > timedelta(hours=24):
         raise ValueError("choose an unexpired UTC window of at most 24 hours")
     with inventory_path.open(encoding="utf-8-sig", newline="") as stream:
@@ -97,6 +108,7 @@ def prepare(root, inventory_path, *, resolver, retention, starts, ends):
             starts_at=starts.isoformat(),
             expires_at=ends.isoformat(),
             retention_days=retention,
+            retention_review_days=review_days if retention is None else None,
         )
         proposal = dict(
             common,
@@ -104,8 +116,8 @@ def prepare(root, inventory_path, *, resolver, retention, starts, ends):
             purpose="m08-public-evaluation",
             market="PL",
             revision=REVISION,
-            implementation_sha256=IMPLEMENTATION,
-            evaluation_policy_pins=POLICY,
+            implementation_sha256=pins["implementation"],
+            evaluation_policy_pins=pins["policy"],
             purpose_ref="D02-D03-guided-initial",
             terms_ref=f"rights-{case}",
             reference_ref=f"reference-{case}",

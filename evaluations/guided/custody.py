@@ -3,7 +3,7 @@
 import json
 import os
 import stat
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 from uuid import UUID
@@ -127,9 +127,11 @@ def admit(plan_path, approval_path, *, now=None):
         == (sha256(input_raw).hexdigest(), len(input_raw)),
         "receipt input differs",
     )
+    schedule = plan.retention_schedule(used)
     expect(
-        receipt.delete_by == used + timedelta(days=plan.retention_days)
-        and (now or datetime.now(timezone.utc)) < receipt.delete_by,
+        receipt.review_by == schedule.get("review_by")
+        and receipt.delete_by == schedule.get("delete_by")
+        and (receipt.delete_by is None or (now or datetime.now(timezone.utc)) < receipt.delete_by),
         "retention window invalid",
     )
     expect(

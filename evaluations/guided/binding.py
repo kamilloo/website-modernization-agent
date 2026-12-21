@@ -4,10 +4,10 @@ import json
 from datetime import datetime
 
 from website_modernization.evaluation import MAX_DATASET, Label, Manifest
-from website_modernization.evaluation_replay import Sources, assess_verified
+from website_modernization.evaluation_replay import Sources, assess_verified, policy_pins
 
 from .review import json_ready
-from .scope import MAX_FACT_GAP, POLICY
+from .scope import MAX_FACT_GAP
 from .storage import digest, inventory, load, mkdir, now, read, write
 
 
@@ -222,7 +222,7 @@ def bind(root, cases, *, regression_sha256, holdout_conflicts=()):
                         version="guided-pilot",
                         frozen_at=now().isoformat(),
                         reviewer="kamil",
-                        policy_pins=POLICY,
+                        policy_pins=policy_pins(),
                         cases=rows,
                         regression_input_hashes=[regression_sha256],
                         regression_families=["historical-construction-v01"],

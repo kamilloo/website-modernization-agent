@@ -28,7 +28,11 @@ def main():
     mode.add_argument("--reference-worker", help=argparse.SUPPRESS)
     mode.add_argument("--offline-score", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--resolver", default="9.9.9.9", help="proposed numeric resolver")
-    parser.add_argument("--retention-days", type=int, default=14)
+    retention = parser.add_mutually_exclusive_group()
+    retention.add_argument("--retention-days", type=int, help="fixed deletion period when required")
+    retention.add_argument(
+        "--retention-review-days", type=int, default=365, help="review interval (default: 365 days)"
+    )
     parser.add_argument("--hours", type=int, default=8, help="exact approval validity in hours")
     args = parser.parse_args()
     if (
@@ -61,6 +65,7 @@ def main():
                     source,
                     resolver=args.resolver,
                     retention=args.retention_days,
+                    review_days=args.retention_review_days,
                     starts=start,
                     ends=start + timedelta(hours=args.hours),
                 )

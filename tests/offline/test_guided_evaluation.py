@@ -69,7 +69,7 @@ def batch(tmp_path, monkeypatch):
         root,
         source,
         resolver="9.9.9.9",
-        retention=3,
+        retention=None,
         starts=start,
         ends=start + timedelta(minutes=45),
     )
@@ -82,14 +82,33 @@ def answers(batch, *, confirm):
 
 
 def test_scope_is_offline_and_requires_exact_operator_confirmation(batch):
-    assert len(scope.checked_scope(batch)["cases"]) == 3
+    proposal = scope.checked_scope(batch)
+    assert len(proposal["cases"]) == 3
+    for case, entry in proposal["cases"].items():
+        for lane in ("reference", "wma"):
+            plan = scope.checked_plan(batch, case, lane, entry)
+            assert plan["retention_review_days"] == 365 and plan["retention_days"] is None
+    with pytest.raises(ValueError, match="Accept the revised retention policy"):
+        workflow.guided_run(batch)
+    assert not (batch / "control/approval.json").exists()
+
+
+@pytest.fixture
+def accepted_guided(batch, monkeypatch):
+    monkeypatch.setattr(workflow, "require_guided_acceptance", lambda: None)
+    return batch
+
+
+def test_accepted_scope_still_requires_exact_operator_confirmation(accepted_guided):
+    batch = accepted_guided
     choice = answers(batch, confirm=False)
     with pytest.raises(ValueError, match="approval was not given"):
         workflow.guided_run(batch, ask=lambda _: next(choice), display=lambda _: None)
     assert not (batch / "control/approval.json").exists()
 
 
-def test_reference_stop_never_issues_wma_approval_and_never_restarts(batch, monkeypatch):
+def test_reference_stop_never_issues_wma_approval_and_never_restarts(accepted_guided, monkeypatch):
+    batch = accepted_guided
     seen = []
 
     def refuse(_root, _supervisor, case, lane, _command):
@@ -101,6 +120,8 @@ def test_reference_stop_never_issues_wma_approval_and_never_restarts(batch, monk
     assert not workflow.guided_run(batch, ask=lambda _: next(choice), display=lambda _: None)
     assert seen == [("case-00", "reference")]
     assert not list((batch / "control").glob("*/wma-approval.json"))
+    schedule = load(batch / "control/retention-inventory.json")
+    assert "review_by" in schedule and "delete_by" not in schedule
     assert load(batch / "control/stop.json")["state"] == "stopped"
     choice = answers(batch, confirm=True)
     with pytest.raises(FileExistsError):
@@ -129,7 +150,8 @@ def unresolved_review():
     )
 
 
-def test_all_reference_reviews_sealed_before_wma_and_tamper_stops(batch, monkeypatch):
+def test_all_reference_reviews_sealed_before_wma_and_tamper_stops(accepted_guided, monkeypatch):
+    batch = accepted_guided
     events = []
     monkeypatch.setattr(workflow, "sleep", lambda _: None)
 
@@ -155,6 +177,7 @@ def test_all_reference_reviews_sealed_before_wma_and_tamper_stops(batch, monkeyp
     assert not list((batch / "control").glob("case-01/wma-approval.json"))
 
 
+@pytest.mark.usefixtures("accepted_guided")
 def test_sequential_pilot_measures_reviews_and_reports_unresolved(batch, monkeypatch):
     historical = batch.parent / "input"
     historical.mkdir()
@@ -189,7 +212,10 @@ def test_worksheet_defaults_to_explicit_unresolved(tmp_path):
     assert (tmp_path / "review.txt").is_file()
 
 
-def test_bound_native_bytes_replay_both_datasets(tmp_path, monkeypatch, boundary_setup):
+@pytest.mark.parametrize(
+    "retention", [dict(retention_days=1), dict(retention_days=None, retention_review_days=365)]
+)
+def test_bound_native_bytes_replay_both_datasets(tmp_path, monkeypatch, boundary_setup, retention):
     root, case = tmp_path, "synthetic"
     for folder in ("wma", "reference", "scoring"):
         mkdir(root / folder)
@@ -200,8 +226,9 @@ def test_bound_native_bytes_replay_both_datasets(tmp_path, monkeypatch, boundary
     monkeypatch.setattr(
         evaluation_replay, "trust_bundle", lambda: (ca, "synthetic", digest(ca)["sha256"])
     )
-    monkeypatch.setattr(binding, "POLICY", evaluation_replay.policy_pins())
-    plan, approval, _output = documents(case_dir)
+    if "retention_review_days" in retention:
+        monkeypatch.setattr(evaluation_collection, "RETENTION_POLICY_ACCEPTED", True)
+    plan, approval, _output = documents(case_dir, **retention)
     fake_resolvers(monkeypatch, BoundedResolver())
     with Boundary(
         [Wire(page(HTML)), Wire(page(status=204), context=trusted), Wire(context=trusted)], ca
@@ -209,6 +236,14 @@ def test_bound_native_bytes_replay_both_datasets(tmp_path, monkeypatch, boundary
         result = evaluation_collection.collect(plan, approval, allow_network=True)
     assert result is not None
     data = workflow.admit(plan, approval)
+    later = now() + timedelta(days=730)
+    if result.delete_by is None:
+        assert result.review_by is not None
+        assert workflow.admit(plan, approval, now=later) == data
+    else:
+        assert result.review_by is None
+        with pytest.raises(ValueError, match="retention window invalid"):
+            workflow.admit(plan, approval, now=later)
     data["captured_at"] = now().isoformat()
     support = dict(
         origin=f"http://{HOST}",
@@ -266,6 +301,7 @@ def test_worker_deadline_kills_synthetic_process_and_records_start(tmp_path):
     assert child.returncode is not None and not (tmp_path / "reference-exit.json").exists()
 
 
+@pytest.mark.usefixtures("accepted_guided")
 def test_wma_stop_preserves_reference_seal_and_cancels_the_queue(batch, monkeypatch):
     events = []
     monkeypatch.setattr(workflow, "sleep", lambda _: None)
@@ -298,6 +334,7 @@ def test_duplicate_reference_capture_needs_independent_family_adjudication():
     assert workflow.duplicate_cases(reviews) == ["a", "b"]
 
 
+@pytest.mark.usefixtures("accepted_guided")
 def test_expired_review_cannot_write_approval_or_attempt(batch, monkeypatch):
     expired_at = now() + timedelta(days=2)
     monkeypatch.setattr(workflow, "now", lambda: expired_at)
@@ -321,6 +358,7 @@ def rehash_plan(batch):
     scope_path.write_text(json.dumps(edited))
 
 
+@pytest.mark.usefixtures("accepted_guided")
 def test_changed_displayed_scope_never_issues_approval(batch):
     choice = answers(batch, confirm=True)
 
@@ -335,6 +373,7 @@ def test_changed_displayed_scope_never_issues_approval(batch):
     assert not (batch / "control/attempt.json").exists()
 
 
+@pytest.mark.usefixtures("accepted_guided")
 def test_rehashed_plan_after_freeze_never_issues_wma_approval(batch, monkeypatch):
     seen = []
     original = workflow.issue_wma
@@ -354,6 +393,7 @@ def test_rehashed_plan_after_freeze_never_issues_wma_approval(batch, monkeypatch
     assert load(batch / "control/stop.json")["reason"] == "approved scope changed"
 
 
+@pytest.mark.usefixtures("accepted_guided")
 def test_ordinary_operator_identity_is_required(batch, monkeypatch):
     monkeypatch.setattr(pwd, "getpwuid", lambda _: SimpleNamespace(pw_name="other"))
     with pytest.raises(ValueError, match="designated project operator"):

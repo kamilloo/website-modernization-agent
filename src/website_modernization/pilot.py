@@ -67,14 +67,13 @@ class PilotRecord(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
 
-class Plan(PilotRecord):
+class PlanScope(PilotRecord):
     schema_version: Literal["1.1"]
     revision: Revision
     implementation_sha256: Digest
     purpose_ref: Identifier
     terms_ref: Identifier
     reference_ref: Identifier
-    retention_days: Annotated[int, Field(ge=1, le=90)]
     starts_at: AwareDatetime
     expires_at: AwareDatetime
     resolver: ResolverConfig
@@ -90,7 +89,7 @@ class Plan(PilotRecord):
     )
 
     @model_validator(mode="after")
-    def scope(self) -> "Plan":
+    def scope(self) -> "PlanScope":
         require_resolver(self.resolver, True)
         if (
             self.starts_at >= self.expires_at
@@ -108,6 +107,10 @@ class Plan(PilotRecord):
                 raise ValueError("Invalid pilot DNS question.")
             checked_hostname(name[:-1].removeprefix("_dmarc."))
         return self
+
+
+class Plan(PlanScope):
+    retention_days: Annotated[int, Field(ge=1, le=90)]
 
 
 class Approval(PilotRecord):
@@ -135,7 +138,7 @@ def load[M: PilotRecord](path: Path, model: type[M], *, private: bool = False) -
 
 @dataclass
 class Session:
-    plan: Plan
+    plan: PlanScope
     deadline: Budget
     now: Callable[[], datetime]
     wait: Callable[[float], None]
@@ -241,7 +244,7 @@ def implementation_sha256() -> str:
     return digest.hexdigest()
 
 
-def validate_identities(plan: Plan) -> list[dict[str, str]]:
+def validate_identities(plan: PlanScope) -> list[dict[str, str]]:
     observations: list[dict[str, str]] = []
     for host in plan.hosts:
         result = DomainValidator().execute(

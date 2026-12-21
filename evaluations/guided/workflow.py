@@ -1,21 +1,24 @@
 """One reviewed scope, one reference review, one private discrepancy report."""
 
+import json
 import os
 import sys
-from datetime import timedelta
 from pathlib import Path
 from subprocess import run
 from time import monotonic, sleep
 
 import certifi
 
-from website_modernization.evaluation_collection import CollectionApproval
+from website_modernization.evaluation_collection import (
+    CollectionApproval,
+    CollectionPlan,
+)
 
 from .binding import bind, score_bound
 from .custody import ReferenceJournal, admit
 from .reference import VERSION, Session, observe
 from .review import adjudicate
-from .scope import REPO, REVISION, checked_plan, checked_scope, window
+from .scope import REPO, checked_plan, checked_scope, require_guided_acceptance, window
 from .storage import digest, inventory, load, now, read, write
 from .supervisor import Outcome, ProcessSupervisor
 
@@ -24,6 +27,7 @@ USER = "kamil"
 
 
 def verify_approval(root):
+    require_guided_acceptance()
     approval = load(root / "control/approval.json")
     scope = checked_scope(root, approval["scope"])
     if approval["operator"] != USER or set(approval["access"]) != set(scope["cases"]):
@@ -89,11 +93,16 @@ def display_scope(root, scope, display, snapshot):
     display("This decision also confirms the revised procedure has been reviewed.")
     for case, record in scope["cases"].items():
         plan = checked_plan(root, case, "wma", record)
+        retention = (
+            f"review within {plan['retention_review_days']} days"
+            if plan["retention_review_days"] is not None
+            else f"delete within {plan['retention_days']} days"
+        )
         display(
             f"\n{case} Recruit: {record['recruitment']} ({record['search_date']})\n"
             f"Hosts: {', '.join(plan['hosts'])}  Resolver: {plan['resolver']['address']}:53\n"
             f"UTC window: {plan['starts_at']} to {plan['expires_at']}  "
-            f"Retention: {plan['retention_days']} days from first capture\n"
+            f"Retention: {retention} from batch start\n"
             f"DNS: {', '.join(name + ' ' + kind for name, kind in plan['questions'])}\n"
             f"WMA SHA-256 {record['wma']['sha256']}\n"
             f"Reference SHA-256 {record['reference']['sha256']}",
@@ -137,7 +146,7 @@ def issue_wma(root, case, approval):
     grant = CollectionApproval(
         purpose="m08-public-evaluation",
         plan_sha256=entry["wma"]["sha256"],
-        revision=REVISION,
+        revision=plan["revision"],
         authorization_id=approval["scope"]["sha256"],
         reviewer=USER,
         ledger_device=info.st_dev,
@@ -277,6 +286,7 @@ class ReviewTimer:
 
 
 def guided_run(root, *, ask=input, display=print):
+    require_guided_acceptance()
     if os.getuid() != os.geteuid():
         raise ValueError("run under the project operator's ordinary account")
     import pwd
@@ -295,7 +305,9 @@ def guided_run(root, *, ask=input, display=print):
     key = display_scope(root, scope, display, snapshot)
     access = {}
     for case in scope["cases"]:
-        access[case] = ask(f"{case} public-root access and exact evidence reuse basis: ").strip()
+        access[case] = ask(
+            f"{case} public-root access, retention and exact evidence reuse basis: "
+        ).strip()
         if not 1 <= len(access[case]) <= 2048:
             raise ValueError("case-specific public access and reuse must be confirmed")
     if ask(
@@ -324,15 +336,19 @@ def guided_run(root, *, ask=input, display=print):
         checked_scope(root, snapshot)
         write(control_dir / "approval.json", approval)
         first = now()
-        retention = min(
-            load(control_dir / case / "wma-plan.json")["retention_days"] for case in scope["cases"]
-        )
+        dates = {}
+        for case, entry in scope["cases"].items():
+            plan = CollectionPlan.model_validate_json(
+                json.dumps(checked_plan(root, case, "wma", entry))
+            )
+            for key, date in plan.retention_schedule(first).items():
+                dates[key] = min(dates.get(key, date), date)
         schedule = dict(
             owner=USER,
-            delete_by=(first + timedelta(days=retention)).isoformat(),
+            **{key: date.isoformat() for key, date in dates.items()},
             scope="entire private batch, including logs, quarantine, scoring copies and exports",
         )
-        write(control_dir / "retention-deadline.json", schedule)
+        write(control_dir / "retention-schedule.json", schedule)
         reason = "completed"
         timer = monotonic()
         try:
