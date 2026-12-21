@@ -22,10 +22,10 @@ from .reference import VERSION
 from .storage import digest, mkdir, now, read, write
 
 RETENTION_FIELDS = ("retention_days", "retention_review_days")
-# Base revision for offline proposals. Pin the accepted revision before live use.
-REVISION = "65aa00a273348f6aebebfc54231d04168942d0e8"
-ACCEPTED_IMPLEMENTATION = "b1663e3579bbb4770f56a78a87caf965cd1bc332ec203bb3788779fa6fed8af4"
-ACCEPTED_POLICY = "932f8b77551ae676652fa6bd1cc0f11fb496ab51b2979255810c0778741543e8"
+# PR #15 merge anchors the accepted source. The activation commit pins the installed runtime.
+REVISION = "5b2202d3f8b2871e59a9ef62c8835697ee5e9c7d"
+ACCEPTED_IMPLEMENTATION = "4e12221b7c66b3659322cebe39a8e066e40aee991ffd4e5137d8fc20d33ed831"
+ACCEPTED_POLICY = "9790e9f34d8bfc51960f414f2ec2d8b6db5df2e1a7e04f44f14e56c07172ab0d"
 REPO = Path(__file__).resolve().parents[2]
 PRIVATE = REPO / "evaluations/private"
 PROCEDURE = REPO / "docs/evaluation/m08-guided-procedure.md"

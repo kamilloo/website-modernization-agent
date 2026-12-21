@@ -81,13 +81,14 @@ def answers(batch, *, confirm):
     return iter(["synthetic rights"] * 3 + [f"APPROVE {key[:12]}" if confirm else "NO"])
 
 
-def test_scope_is_offline_and_requires_exact_operator_confirmation(batch):
+def test_scope_is_offline_and_requires_exact_operator_confirmation(batch, monkeypatch):
     proposal = scope.checked_scope(batch)
     assert len(proposal["cases"]) == 3
     for case, entry in proposal["cases"].items():
         for lane in ("reference", "wma"):
             plan = scope.checked_plan(batch, case, lane, entry)
             assert plan["retention_review_days"] == 365 and plan["retention_days"] is None
+    monkeypatch.setattr(evaluation_collection, "RETENTION_POLICY_ACCEPTED", False)
     with pytest.raises(ValueError, match="Accept the revised retention policy"):
         workflow.guided_run(batch)
     assert not (batch / "control/approval.json").exists()
@@ -220,7 +221,7 @@ def use_runtime_acceptance(monkeypatch):
 
 def test_reuse_requires_current_private_decision(batch, monkeypatch):
     with monkeypatch.context() as pending:
-        pending.setattr(evaluation_collection, "RETENTION_POLICY_ACCEPTED", True)
+        pending.setattr(scope, "ACCEPTED_IMPLEMENTATION", "0" * 64)
         with pytest.raises(ValueError, match="accepted, locked M08-B-03 installation"):
             scope.require_guided_acceptance()
     use_runtime_acceptance(monkeypatch)
