@@ -100,6 +100,8 @@ def display_scope(root, scope, display, snapshot):
     display("This decision also confirms the revised procedure has been reviewed.")
     for case, record in scope["cases"].items():
         plan = checked_plan(root, case, "wma", record)
+        reference = checked_plan(root, case, "reference", record)
+        aliases = ", ".join(reference.get("dns_only_aliases", []))
         obligations = []
         if plan["retention_review_days"] is not None:
             obligations.append(f"review within {plan['retention_review_days']} days")
@@ -108,6 +110,7 @@ def display_scope(root, scope, display, snapshot):
         display(
             f"\n{case} Recruit: {record['recruitment']} ({record['search_date']})\n"
             f"Hosts: {', '.join(plan['hosts'])}  Resolver: {plan['resolver']['address']}:53\n"
+            f"DNS-only aliases (A, AAAA, CNAME): {aliases or 'none'}\n"
             f"UTC window: {plan['starts_at']} to {plan['expires_at']}  "
             f"Retention from batch approval: {' and '.join(obligations)}\n"
             f"DNS: {', '.join(name + ' ' + kind for name, kind in plan['questions'])}\n"

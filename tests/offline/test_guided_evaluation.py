@@ -33,7 +33,7 @@ HTML = b'<meta name="generator" content="WordPress 6.7.1">'
 
 
 @pytest.fixture
-def batch(tmp_path, monkeypatch):
+def batch(tmp_path, monkeypatch, request):
     monkeypatch.setattr(pwd, "getpwuid", lambda _: SimpleNamespace(pw_name="kamil"))
     monkeypatch.setattr(scope, "PRIVATE", tmp_path)
     root = tmp_path / "synthetic-batch"
@@ -72,6 +72,7 @@ def batch(tmp_path, monkeypatch):
         retention=None,
         starts=start,
         ends=start + timedelta(minutes=45),
+        dns_aliases=getattr(request, "param", None),
     )
     return root
 
@@ -91,6 +92,34 @@ def test_scope_is_offline_and_requires_exact_operator_confirmation(batch, monkey
     monkeypatch.setattr(evaluation_collection, "RETENTION_POLICY_ACCEPTED", False)
     with pytest.raises(ValueError, match="Accept the revised retention policy"):
         workflow.guided_run(batch)
+    assert not (batch / "control/approval.json").exists()
+
+
+@pytest.mark.parametrize("batch", [{"case-00": ["edge.example.net"]}], indirect=True)
+def test_dns_only_alias_is_case_bound_and_cannot_change_after_display(batch):
+    case = "case-00"
+    scope_path = batch / "control/scope.json"
+    snapshot = digest(read(scope_path))
+    proposal = scope.checked_scope(batch, snapshot)
+    display = []
+    workflow.display_scope(batch, proposal, display.append, snapshot)
+    assert "DNS-only aliases (A, AAAA, CNAME): edge.example.net" in display[4]
+    assert all("edge.example.net" not in text for text in display[5:])
+    record = proposal["cases"][case]
+    ref = scope.checked_plan(batch, case, "reference", record)
+    wma = scope.checked_plan(batch, case, "wma", record)
+    assert ref["dns_only_aliases"] == ["edge.example.net"]
+    assert set(map(tuple, wma["questions"])) - set(map(tuple, ref["questions"])) == {
+        ("edge.example.net.", kind) for kind in ("A", "AAAA", "CNAME")
+    }
+    assert ref["hosts"] == wma["hosts"] == ["synthetic-00.com", "www.synthetic-00.com"]
+    ref["questions"].append(["edge.example.net.", "A"])
+    record["reference"] = write(batch / "control" / case / "reference-plan.json", ref, replace=True)
+    write(scope_path, proposal, replace=True)
+    with pytest.raises(ValueError, match="approved scope changed"):
+        scope.checked_scope(batch, snapshot)
+    with pytest.raises(ValueError, match="web or DNS scope differs"):
+        scope.checked_scope(batch)
     assert not (batch / "control/approval.json").exists()
 
 
