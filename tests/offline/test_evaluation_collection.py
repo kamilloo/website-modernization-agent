@@ -60,7 +60,10 @@ def documents(tmp_path, **overrides):
     return plan, approval, output
 
 
-def test_review_based_plan_preflights_but_cannot_claim_before_policy_acceptance(tmp_path):
+def test_review_based_plan_preflights_but_cannot_claim_before_policy_acceptance(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(collection, "RETENTION_POLICY_ACCEPTED", False)
     plan, approval, output = documents(tmp_path, retention_days=None, retention_review_days=365)
     assert collection.collect(plan) is None
     with pytest.raises(ValueError, match="Accept the revised retention policy"):

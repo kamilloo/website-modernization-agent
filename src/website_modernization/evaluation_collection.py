@@ -34,7 +34,7 @@ from .pilot import (
 from .supply.manual_importer import ManualImporter
 
 PURPOSE = "m08-public-evaluation"
-RETENTION_POLICY_ACCEPTED = False
+RETENTION_POLICY_ACCEPTED = True
 
 
 def require_retention_policy_acceptance() -> None:

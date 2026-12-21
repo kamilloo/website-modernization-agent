@@ -63,3 +63,14 @@ M08 offline engineering accepted and merged 2026-12-14 within verified offline/s
 
 ## Public-source dataset policy refinement (proposed)
 D02/D03 may recruit eligible public observations without individual website-owner letters or outreach, with independently recorded source/access basis, rights, privacy and provenance. [Public website assessment policy](../../specifications/public-website-assessment-policy.md). D06 remains a separate project-approved exact-plan engineering pilot; no expansion of its five-host limits or change to the existing harness. All validation and release gates remain open.
+
+## M08-B-04 purpose-based retention acceptance
+
+The project owner accepted [PR #15](https://github.com/kamilloo/website-modernization-agent/pull/15), merged on 2026-12-21 at `5b2202d3f8b2871e59a9ef62c8835697ee5e9c7d`. The [final independent review](https://github.com/kamilloo/website-modernization-agent/pull/15#pullrequestreview-6438630713) covered correction head `1bb76714b8cc2d1a45431557e6d72f9c1472f117` within the offline and synthetic scope. [Exact-head CI](https://github.com/kamilloo/website-modernization-agent/actions/runs/50773187718) passed.
+
+- **CR-M08RET-001 resolved.** Subsequent guided scoring requires a current, eligible private decision bound to the approved schedule and scoring artifacts. Missing, invalid, excluded or overdue decisions deny reuse. Renewal preserves the sealed evidence and any binding deletion deadline. Initial scoring is single-use within the active approved attempt.
+- **CR-M08RET-002 resolved.** Exact-scope review shows both intervals when both apply. The schedule derives from the approved plans and the binding deletion deadline takes precedence over renewal.
+
+The [guided activation procedure](../../evaluation/m08-guided-procedure.md#activation-after-independent-acceptance) uses the PR #15 merge as the source revision anchor. The separate activation review covers the runtime switch and pins. The guided workflow retains scope approval, reference findings and discrepancy review with the same operator. The initial private batch uses a 365-day review interval and requires a fresh exact-batch decision during its validity window.
+
+All M08 validation blockers, CR-M06-008, CR-M05-011, disabled NASK and registry calls, private evidence controls, separate D06 approval and V0.1 restrictions remain in force.
