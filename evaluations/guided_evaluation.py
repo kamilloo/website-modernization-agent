@@ -9,7 +9,13 @@ from guided.reference import Stop
 from guided.scope import PRIVATE, REPO, check_root, checked_scope, prepare
 from guided.storage import digest, now, read
 from guided.supervisor import ProcessSupervisor
-from guided.workflow import display_scope, guided_run, reference_worker, score_worker
+from guided.workflow import (
+    display_scope,
+    guided_run,
+    reference_worker,
+    retention_review,
+    score_worker,
+)
 
 
 def no_sockets(event, _args):
@@ -26,7 +32,11 @@ def main():
     )
     mode.add_argument("--stop", action="store_true", help="durably stop an active batch")
     mode.add_argument("--reference-worker", help=argparse.SUPPRESS)
-    mode.add_argument("--offline-score", action="store_true", help=argparse.SUPPRESS)
+    mode.add_argument("--initial-score", action="store_true", help=argparse.SUPPRESS)
+    mode.add_argument("--offline-score", action="store_true", help="rescore authorized evidence")
+    mode.add_argument(
+        "--retention-review", action="store_true", help="record a private retention decision"
+    )
     parser.add_argument("--resolver", default="9.9.9.9", help="proposed numeric resolver")
     retention = parser.add_mutually_exclusive_group()
     retention.add_argument("--retention-days", type=int, help="fixed deletion period when required")
@@ -45,9 +55,14 @@ def main():
     os.umask(0o077)
     try:
         check_root(root)
-        if args.offline_score:
+        if args.initial_score or args.offline_score:
             sys.addaudithook(no_sockets)
-            score_worker(root)
+            reports = score_worker(root, initial=args.initial_score)
+            if reports is not None:
+                print(f"Private scoring reports: {reports}")
+        elif args.retention_review:
+            sys.addaudithook(no_sockets)
+            retention_review(root)
         elif args.reference_worker:
             reference_worker(root, args.reference_worker)
         elif args.stop:

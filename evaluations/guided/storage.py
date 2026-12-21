@@ -6,7 +6,7 @@ import stat
 from datetime import UTC, datetime
 from pathlib import Path
 
-from website_modernization.discovery.store import directory
+from website_modernization.discovery.store import Store, directory
 
 from .custody import digest, private_dir, write_exclusive
 
@@ -38,7 +38,7 @@ def load(path):
     return json.loads(read(path))
 
 
-def write(path, value):
+def write(path, value, *, replace=False):
     data = (
         value
         if isinstance(value, bytes)
@@ -46,7 +46,11 @@ def write(path, value):
     )
     with directory(path.parent) as parent:
         private_dir(parent)
-        write_exclusive(parent, path.name, data)
+        if replace:
+            Store(parent)._atomic(parent, path.name, data, replace=True)
+            os.fsync(parent)
+        else:
+            write_exclusive(parent, path.name, data)
     return digest(data)
 
 

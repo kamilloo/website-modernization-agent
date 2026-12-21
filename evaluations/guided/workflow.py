@@ -6,20 +6,27 @@ import sys
 from pathlib import Path
 from subprocess import run
 from time import monotonic, sleep
+from uuid import uuid4
 
 import certifi
 
-from website_modernization.evaluation_collection import (
-    CollectionApproval,
-    CollectionPlan,
-)
+from website_modernization.evaluation_collection import CollectionApproval
 
 from .binding import bind, score_bound
 from .custody import ReferenceJournal, admit
 from .reference import VERSION, Session, observe
+from .retention import (
+    PROMPT,
+    check_deletion_deadline,
+    checked_schedule,
+    locked_retention,
+    record_decision,
+    require_reuse,
+    schedule_for,
+)
 from .review import adjudicate
 from .scope import REPO, checked_plan, checked_scope, require_guided_acceptance, window
-from .storage import digest, inventory, load, now, read, write
+from .storage import digest, inventory, load, mkdir, now, read, write
 from .supervisor import Outcome, ProcessSupervisor
 
 ENTRY = REPO / "evaluations/guided_evaluation.py"
@@ -93,16 +100,16 @@ def display_scope(root, scope, display, snapshot):
     display("This decision also confirms the revised procedure has been reviewed.")
     for case, record in scope["cases"].items():
         plan = checked_plan(root, case, "wma", record)
-        retention = (
-            f"review within {plan['retention_review_days']} days"
-            if plan["retention_review_days"] is not None
-            else f"delete within {plan['retention_days']} days"
-        )
+        obligations = []
+        if plan["retention_review_days"] is not None:
+            obligations.append(f"review within {plan['retention_review_days']} days")
+        if plan["retention_days"] is not None:
+            obligations.append(f"delete within {plan['retention_days']} days")
         display(
             f"\n{case} Recruit: {record['recruitment']} ({record['search_date']})\n"
             f"Hosts: {', '.join(plan['hosts'])}  Resolver: {plan['resolver']['address']}:53\n"
             f"UTC window: {plan['starts_at']} to {plan['expires_at']}  "
-            f"Retention: {retention} from batch start\n"
+            f"Retention from batch approval: {' and '.join(obligations)}\n"
             f"DNS: {', '.join(name + ' ' + kind for name, kind in plan['questions'])}\n"
             f"WMA SHA-256 {record['wma']['sha256']}\n"
             f"Reference SHA-256 {record['reference']['sha256']}",
@@ -188,15 +195,61 @@ def duplicate_cases(reviews):
     return sorted({case for group in groups.values() if len(group) > 1 for case in group})
 
 
-def score_worker(root):
-    approval, _ = verify_approval(root)
-    seal = check_seal(root, approval)
-    binding = load(root / "control/artifact-binding.json")
+def scoring_context(root, scope, approval):
+    schedule, schedule_pin = checked_schedule(root, scope, approval)
+    binding_raw = read(root / "control/artifact-binding.json")
+    binding = json.loads(binding_raw)
     if binding["reference"] != digest(read(root / "control/reference-seal.json")):
         raise ValueError("scoring binding does not match the reference seal")
-    if not seal["reference"]:
-        raise ValueError("reference evidence missing")
-    score_bound(root, binding["datasets"])
+    pins = dict(schedule=schedule_pin, binding=digest(binding_raw))
+    return binding["datasets"], schedule, pins
+
+
+def score_worker(root, *, initial=False):
+    control = root / "control"
+    with locked_retention(control):
+        approval, scope = verify_approval(root)
+        datasets, schedule, pins = scoring_context(root, scope, approval)
+        at = now()
+        check_deletion_deadline(schedule, at)
+        if not initial:
+            if load(control / "measurement.json")["disposition"] != "completed":
+                raise ValueError("reuse requires a completed batch")
+            require_reuse(control, schedule, pins, at)
+        if not check_seal(root, approval)["reference"]:
+            raise ValueError("reference evidence missing")
+        if initial:
+            with ProcessSupervisor(control) as attempt:
+                if (
+                    load(control / "attempt.json")["state"] != "claimed"
+                    or attempt.cancelled()
+                    or (control / "measurement.json").exists()
+                ):
+                    raise ValueError("initial scoring requires the active attempt")
+                for case, entry in scope["cases"].items():
+                    start, end = window(checked_plan(root, case, "wma", entry))
+                    if not start <= at < end:
+                        raise ValueError("initial scoring outside the approved window")
+                attempt.record("initial-score.json", binding=pins["binding"])
+            score_bound(root, datasets)
+        else:
+            reports = root / "scoring" / f"reuse-{uuid4().hex}"
+            mkdir(reports)
+            score_bound(root, datasets, reports=reports)
+            return reports
+
+
+def retention_review(root, *, ask=input):
+    response = ask(PROMPT)
+    if not response.strip():
+        return
+    control = root / "control"
+    with locked_retention(control):
+        if load(control / "measurement.json")["disposition"] != "completed":
+            raise ValueError("retention reuse decision requires a completed batch")
+        approval, scope = verify_approval(root)
+        _, schedule, pins = scoring_context(root, scope, approval)
+        record_decision(control, response, schedule, pins)
 
 
 def final_report(root, scope, times, reason):
@@ -335,19 +388,7 @@ def guided_run(root, *, ask=input, display=print):
             raise ValueError("batch cancelled before issuance")
         checked_scope(root, snapshot)
         write(control_dir / "approval.json", approval)
-        first = now()
-        dates = {}
-        for case, entry in scope["cases"].items():
-            plan = CollectionPlan.model_validate_json(
-                json.dumps(checked_plan(root, case, "wma", entry))
-            )
-            for key, date in plan.retention_schedule(first).items():
-                dates[key] = min(dates.get(key, date), date)
-        schedule = dict(
-            owner=USER,
-            **{key: date.isoformat() for key, date in dates.items()},
-            scope="entire private batch, including logs, quarantine, scoring copies and exports",
-        )
+        schedule = schedule_for(root, scope, approval)
         write(control_dir / "retention-schedule.json", schedule)
         reason = "completed"
         timer = monotonic()
@@ -416,6 +457,7 @@ def guided_run(root, *, ask=input, display=print):
                 sleep(2)
             if supervisor.cancelled():
                 raise ValueError("batch cancelled before artifact binding")
+            check_deletion_deadline(schedule, now())
             datasets = bind(
                 root,
                 cases,
@@ -433,7 +475,7 @@ def guided_run(root, *, ask=input, display=print):
             )
             if supervisor.cancelled():
                 raise ValueError("batch cancelled before verified scoring")
-            result = run([sys.executable, str(ENTRY), root.name, "--offline-score"], check=False)
+            result = run([sys.executable, str(ENTRY), root.name, "--initial-score"], check=False)
             if result.returncode:
                 raise ValueError("verified scoring failed")
         except (OSError, ValueError, KeyboardInterrupt, EOFError) as exc:
@@ -444,7 +486,15 @@ def guided_run(root, *, ask=input, display=print):
         display(final_report(root, scope, times, reason))
         review_started = review.snapshot()
         try:
-            ack = ask("Press Enter after reviewing the discrepancy report: ")
+            ack = ask(
+                PROMPT if reason == "completed" else "Press Enter after reviewing the report: "
+            )
+            if reason == "completed" and ack.strip():
+                with locked_retention(control_dir):
+                    _, current_schedule, pins = scoring_context(root, scope, approval)
+                    record_decision(control_dir, ack, current_schedule, pins, first_review=True)
+        except ValueError:
+            display("Retention decision could not be recorded. Reuse remains unauthorized.")
         except (EOFError, KeyboardInterrupt):
             ack = None
         times["final_review"] = review.snapshot() - review_started

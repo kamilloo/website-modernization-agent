@@ -244,7 +244,7 @@ def bind(root, cases, *, regression_sha256, holdout_conflicts=()):
     return results
 
 
-def score_bound(root, binding):
+def score_bound(root, binding, *, reports=None):
     for dataset, status in binding.items():
         if status["status"] == "bound":
             report = assess_verified(
@@ -252,4 +252,9 @@ def score_bound(root, binding):
                 status["manifest"]["sha256"],
                 status["sources"]["sha256"],
             )
-            write(root / "scoring" / dataset / "report.json", report)
+            path = (
+                reports / f"{dataset}.json"
+                if reports
+                else root / "scoring" / dataset / "report.json"
+            )
+            write(path, report)

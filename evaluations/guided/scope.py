@@ -21,6 +21,7 @@ from website_modernization.pilot import implementation_sha256
 from .reference import VERSION
 from .storage import digest, mkdir, now, read, write
 
+RETENTION_FIELDS = ("retention_days", "retention_review_days")
 # Base revision for offline proposals. Pin the accepted revision before live use.
 REVISION = "65aa00a273348f6aebebfc54231d04168942d0e8"
 ACCEPTED_IMPLEMENTATION = "b1663e3579bbb4770f56a78a87caf965cd1bc332ec203bb3788779fa6fed8af4"
@@ -185,8 +186,10 @@ def checked_scope(root, expected=None):
         raise ValueError("prepared scope or reviewed implementation changed")
     for case, entry in scope["cases"].items():
         control = root / "control" / case
-        for lane in ("reference", "wma"):
-            checked_plan(root, case, lane, entry)
+        reference = checked_plan(root, case, "reference", entry)
+        wma = checked_plan(root, case, "wma", entry)
+        if any(reference.get(field) != wma.get(field) for field in RETENTION_FIELDS):
+            raise ValueError("reference and WMA retention obligations differ")
         collect(control / "wma-plan.json")
         info = (control / "ledger").lstat()
         if [info.st_dev, info.st_ino] != entry["ledger"]:
