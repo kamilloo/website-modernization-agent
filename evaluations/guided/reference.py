@@ -3,6 +3,7 @@
 import re
 import socket
 import ssl
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from ipaddress import ip_address
 from time import monotonic, sleep
@@ -25,6 +26,24 @@ REDIRECTS = {301, 302, 303, 307, 308}
 
 class Stop(RuntimeError):
     pass
+
+
+class AliasOutsideScope(Stop):
+    def __init__(self, names):
+        super().__init__("address alias is outside scope")
+        self.names = sorted(names)
+
+
+@contextmanager
+def operation(stage, *, timeout=None, origin=None, peer=None, proof_expiry=None):
+    """Attach the exact I/O phase without changing the exception or its exit status."""
+    try:
+        yield
+    except OSError as error:
+        error.guided_operation = dict(
+            stage=stage, timeout=timeout, origin=origin, peer=peer, proof_expiry=proof_expiry
+        )
+        raise
 
 
 def target(url, hosts):
@@ -56,6 +75,7 @@ class Session:
         wall=lambda: datetime.now(timezone.utc),
         wait=sleep,
         open_socket=socket.socket,
+        excluded_peers=(),
     ):
         self.plan = plan
         self.hosts = frozenset(checked_hostname(host) for host in plan["hosts"])
@@ -67,6 +87,7 @@ class Session:
             checked_hostname(name) + "." for name in plan.get("dns_only_aliases", [])
         )
         self.clock, self.wall, self.wait, self.open_socket = clock, wall, wait, open_socket
+        self.excluded_peers = frozenset(excluded_peers)
         self.retain, self.cancelled = retain, cancelled
         self.start = datetime.fromisoformat(plan["starts_at"])
         self.end = datetime.fromisoformat(plan["expires_at"])
@@ -130,7 +151,7 @@ class Session:
         request = query.to_wire()
         self.transactions += 1
         family = socket.AF_INET if ip_address(self.resolver).version == 4 else socket.AF_INET6
-        with self.open_socket(family, socket.SOCK_DGRAM) as channel:
+        with operation("dns"), self.open_socket(family, socket.SOCK_DGRAM) as channel:
             channel.settimeout(self.remaining())
             channel.connect((self.resolver, 53))
             self.peer(channel, self.resolver, 53)
@@ -159,6 +180,7 @@ class Session:
             dns.rcode.NXDOMAIN,
         }:
             raise Stop("DNS server stop")
+        unapproved = set()
         for rrset in reply.answer:
             if rrset.rdtype == dns.rdatatype.CNAME:
                 for item in rrset:
@@ -167,10 +189,23 @@ class Session:
                         kind in {"A", "AAAA", "CNAME"} and alias in self.dns_only_aliases
                     )
                     if not approved_alias and (alias, kind) not in self.questions:
-                        raise Stop("address alias is outside scope")
+                        unapproved.add(alias)
             if rrset.rdtype in {dns.rdatatype.A, dns.rdatatype.AAAA} and kind in {"A", "AAAA"}:
                 if any(address_disposition(item.address) != "permitted" for item in rrset):
                     raise Stop("prohibited DNS answer")
+        if unapproved:
+            chain = reply.resolve_chaining()
+            targets = {
+                item.target.canonicalize().to_text() for rrset in chain.cnames for item in rrset
+            }
+            if (
+                reply.rcode() == dns.rcode.NOERROR
+                and unapproved <= targets
+                and all(len(rrset) == 1 for rrset in chain.cnames)
+                and len(reply.answer) == len(chain.cnames) + (chain.answer is not None)
+            ):
+                raise AliasOutsideScope(unapproved)
+            raise Stop("address alias is outside scope")
         return reply
 
     def address(self, host):
@@ -241,20 +276,39 @@ class Session:
                 raise Stop("connection pacing")
         self.reserve(HTTP_CAP)
         address, expiry = self.address(host)
+        if address in self.excluded_peers:
+            raise Stop("shared destination after case exclusion")
         port = 443 if scheme == "https" else 80
         family = socket.AF_INET if ip_address(address).version == 4 else socket.AF_INET6
         facts = dict(origin=f"{scheme}://{host}", hop=hop, peer=address, port=port)
         with self.open_socket(family, socket.SOCK_STREAM) as tcp:
-            tcp.settimeout(self.proof_remaining(expiry))
+            timeout = self.proof_remaining(expiry)
+            tcp.settimeout(timeout)
             self.connections += 1
             self.next_connection = self.clock() + 2
-            tcp.connect((address, port))
+            with operation(
+                "tcp_connect",
+                timeout=timeout,
+                origin=facts["origin"],
+                peer=address,
+                proof_expiry=expiry,
+            ):
+                tcp.connect((address, port))
             self.proof_remaining(expiry)
             self.peer(tcp, address, port)
             if scheme == "http":
                 return self._http(tcp, host, facts, expiry)
-            tcp.settimeout(self.proof_remaining(expiry))
-            with self.context.wrap_socket(tcp, server_hostname=host) as tls:
+            timeout = self.proof_remaining(expiry)
+            tcp.settimeout(timeout)
+            with operation(
+                "tls_handshake",
+                timeout=timeout,
+                origin=facts["origin"],
+                peer=address,
+                proof_expiry=expiry,
+            ):
+                tls = self.context.wrap_socket(tcp, server_hostname=host)
+            with tls:
                 self.peer(tls, address, port)
                 cert = tls.getpeercert()
                 self.keep(
@@ -273,19 +327,34 @@ class Session:
                 return self._http(tls, host, facts, expiry)
 
     def _http(self, channel, host, facts, expiry):
-        channel.settimeout(self.proof_remaining(expiry))
-        channel.sendall(
-            f"GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n"
-            "Accept-Encoding: identity\r\nUser-Agent: WMA-independent-reference/1\r\n\r\n".encode(
-                "ascii"
+        timeout = self.proof_remaining(expiry)
+        channel.settimeout(timeout)
+        with operation(
+            "http_send",
+            timeout=timeout,
+            origin=facts["origin"],
+            peer=facts["peer"],
+            proof_expiry=expiry,
+        ):
+            request = (
+                f"GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n"
+                "Accept-Encoding: identity\r\nUser-Agent: WMA-independent-reference/1\r\n\r\n"
             )
-        )
+            channel.sendall(request.encode("ascii"))
         raw = bytearray()
         while b"\r\n\r\n" not in raw:
             if len(raw) >= HEADER_CAP:
                 raise Stop("HTTP header budget")
-            channel.settimeout(self.remaining())
-            part = channel.recv(min(4096, HEADER_CAP - len(raw)))
+            timeout = self.remaining()
+            channel.settimeout(timeout)
+            with operation(
+                "http_headers",
+                timeout=timeout,
+                origin=facts["origin"],
+                peer=facts["peer"],
+                proof_expiry=expiry,
+            ):
+                part = channel.recv(min(4096, HEADER_CAP - len(raw)))
             if not part:
                 raise Stop("incomplete HTTP headers")
             raw.extend(part)
@@ -310,8 +379,16 @@ class Session:
             return status, locations[0].decode("ascii")
         if 200 <= status < 300:
             while len(raw) < HTTP_CAP:
-                channel.settimeout(self.remaining())
-                part = channel.recv(min(16384, HTTP_CAP - len(raw)))
+                timeout = self.remaining()
+                channel.settimeout(timeout)
+                with operation(
+                    "http_body",
+                    timeout=timeout,
+                    origin=facts["origin"],
+                    peer=facts["peer"],
+                    proof_expiry=expiry,
+                ):
+                    part = channel.recv(min(16384, HTTP_CAP - len(raw)))
                 if not part:
                     try:
                         html = static_html(bytes(raw))

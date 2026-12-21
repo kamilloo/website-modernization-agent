@@ -107,12 +107,16 @@ def add_artifact(destination, source, expected):
     return dict(name=destination.name, **write(destination, raw))
 
 
-def bind(root, cases, *, regression_sha256, holdout_conflicts=()):
+def bind(root, cases, *, regression_sha256, holdout_conflicts=(), exclusions=None):
+    exclusions = {} if exclusions is None else exclusions
+    if cases.keys() & exclusions.keys():
+        raise ValueError("excluded cases cannot enter scoring")
     results = {}
     for dataset in ("D02", "D03"):
         target = root / "scoring" / dataset
         mkdir(target)
-        rows, sources, missing, diagnostics = [], {}, [], {}
+        rows, sources, missing, diagnostics = [], {}, list(exclusions), {}
+        outside_reasons = dict(exclusions)
         native_bytes = 0
         fact_counts = {}
         for case, intake in cases.items():
@@ -125,14 +129,19 @@ def bind(root, cases, *, regression_sha256, holdout_conflicts=()):
                     "Shared family or exact reference capture requires adjudication."
                 ]
                 missing.append(case)
+                outside_reasons[case] = "shared family or exact reference capture"
                 continue
             if not intake or not ref["family"] or not ref["strata"][dataset]:
                 missing.append(case)
+                outside_reasons[case] = (
+                    "native intake unavailable" if not intake else "family or stratum unresolved"
+                )
                 continue
             run = root / "wma" / case / "intake/discovery" / intake["run_id"]
             t03, t06 = intake["t03"], intake["t06"]
             if dataset == "D02" and t03 is None:
                 missing.append(case)
+                outside_reasons[case] = "native T03 observation unavailable"
                 continue
             http = load(run / "tools" / (t03["identity"] + ".json")) if t03 else {}
             label, diagnostics[case], fact_counts[case] = reconcile(ref, http)
@@ -207,6 +216,9 @@ def bind(root, cases, *, regression_sha256, holdout_conflicts=()):
         result = dict(
             admitted=len(rows),
             outside_scorer=missing,
+            exclusions=exclusions,
+            outside_scorer_reasons=outside_reasons,
+            selected=len(cases) + len(exclusions),
             projected_read_bytes=size,
             comparability=diagnostics,
             factual_coverage=fact_counts,

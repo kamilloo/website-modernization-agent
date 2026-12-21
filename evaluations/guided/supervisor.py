@@ -102,14 +102,30 @@ class ProcessSupervisor:
                 self.child = None
 
     def worker(self, lane, command, window, seconds, cancelled):
+        def stopped(reason):
+            self.record(lane + "-supervisor-stop.json", lane=lane, reason=reason)
+            return Outcome.STOP
+
         start, deadline = window
         now = self.now()
-        if not start <= now < deadline or cancelled():
-            return Outcome.STOP
+        if cancelled():
+            return stopped("operator_cancellation")
+        if not start <= now < deadline:
+            return stopped("approval_window")
         expiry = monotonic() + min(seconds, (deadline - now).total_seconds())
         self.record(lane + "-start.json", lane=lane)
-        if cancelled() or not start <= self.now() < deadline or monotonic() >= expiry:
-            return Outcome.STOP
+
+        def cutoff():
+            if cancelled():
+                return "operator_cancellation"
+            if not start <= self.now() < deadline:
+                return "approval_window"
+            if monotonic() >= expiry:
+                return "lane_budget"
+            return None
+
+        if reason := cutoff():
+            return stopped(reason)
         fd = os.open(
             lane + ".log",
             os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
@@ -126,8 +142,8 @@ class ProcessSupervisor:
                 close_fds=True,
             )
             while True:
-                if cancelled() or not start <= self.now() < deadline or monotonic() >= expiry:
-                    return Outcome.STOP
+                if reason := cutoff():
+                    return stopped(reason)
                 status = os.waitid(os.P_PID, self.child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
                 if status is not None:
                     # Hold the leader PID until stray descendants in its group are stopped.
@@ -139,4 +155,8 @@ class ProcessSupervisor:
             output.flush()
             self.sync(output.fileno())
         self.record(lane + "-exit.json", lane=lane, exit_code=code)
+        if reason := cutoff():
+            return stopped(reason)
+        if code < 0:
+            return stopped("worker_signal")
         return Outcome.CLEAN if code == 0 else Outcome.STOP

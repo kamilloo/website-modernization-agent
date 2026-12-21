@@ -9,6 +9,8 @@ from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
+import dns.message
+import dns.rrset
 import pytest
 from discovery_cases import HOST, page
 from test_discovery import fake_resolvers
@@ -22,6 +24,7 @@ from website_modernization.evaluation import Label, Prediction, score
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evaluations"))
 try:
     from guided import binding, retention, scope, workflow
+    from guided.reference import AliasOutsideScope, Stop, operation
     from guided.review import adjudicate
     from guided.storage import digest, load, mkdir, now, read, write
     from guided.supervisor import Outcome, ProcessSupervisor
@@ -573,3 +576,197 @@ def test_reference_status_denominator(kind):
         assert report["discrepancies"][0]["missing"] is True
     else:
         assert counts["noncomparable"] == 1 and not label.facts and label.unobservable
+
+
+@pytest.mark.usefixtures("accepted_guided")
+@pytest.mark.parametrize(
+    ("failure", "continues"),
+    [
+        ("alias", True),
+        ("all_excluded", True),
+        ("all_excluded_tamper", False),
+        ("all_excluded_missing", False),
+        ("all_excluded_frozen_tamper", False),
+        ("mixed_post_wma_tamper", False),
+        ("tcp_connect", True),
+        ("tls_handshake", True),
+        ("http_headers", True),
+        ("dns", False),
+        ("shared_peer", False),
+        ("short_timeout", False),
+        ("unknown", False),
+        ("security", False),
+        ("budget", False),
+        ("integrity", False),
+        ("disposition_integrity", False),
+        ("cancellation", False),
+    ],
+)
+def test_verified_exclusion_controls_continuation(batch, monkeypatch, failure, continues):
+    historical = batch.parent / "input"
+    historical.mkdir()
+    (historical / "construction-lubuskie.json").write_bytes(b"synthetic")
+    monkeypatch.setattr(workflow, "REPO", batch.parent)
+    monkeypatch.setattr(workflow, "adjudicate", lambda *_: unresolved_review())
+    monkeypatch.setattr(workflow, "wma_worker", lambda *_: None)
+    monkeypatch.setattr(workflow, "run", lambda *_args, **_kw: SimpleNamespace(returncode=0))
+    events = []
+    failed = "case-01"
+    all_excluded = failure.startswith("all_excluded")
+    final_exclusion = batch / "control/case-02/reference-exclusion.json"
+
+    def alter_final_exclusion():
+        disposition = load(final_exclusion)
+        disposition["reason"] = "operation_timeout"
+        write(final_exclusion, disposition, replace=True)
+
+    def pace(_seconds):
+        marker = batch / "control" / failed / "reference-exclusion.json"
+        if failure == "disposition_integrity" and marker.exists():
+            disposition = load(marker)
+            disposition["reason"] = "alias_outside_scope"
+            write(marker, disposition, replace=True)
+        if final_exclusion.exists():
+            if failure == "all_excluded_tamper":
+                alter_final_exclusion()
+            elif failure == "all_excluded_missing":
+                final_exclusion.unlink()
+
+    monkeypatch.setattr(workflow, "sleep", pace)
+
+    def write_and_tamper(path, value):
+        result = write(path, value)
+        if path.name == "reference-pin.json":
+            alter_final_exclusion()
+        return result
+
+    if failure == "all_excluded_frozen_tamper":
+        monkeypatch.setattr(workflow, "write", write_and_tamper)
+
+    def observe(session):
+        case = session.plan["case_id"]
+        initial = session.plan["initial_hostname"]
+        if case == "case-00" and failure == "shared_peer":
+            session.keep("tls", dict(origin=f"https://{initial}", peer="8.8.8.8", verified=True))
+        if case != failed and not all_excluded:
+            return
+        if failure == "unknown":
+            raise TimeoutError
+        if failure == "security":
+            raise Stop("peer mismatch or scope")
+        if failure == "budget":
+            raise Stop("response budget")
+        if failure == "cancellation":
+            with ProcessSupervisor(batch / "control") as control:
+                control.request_cancel()
+            raise Stop("lane stopped")
+        if failure in {"alias", "mixed_post_wma_tamper"} or all_excluded:
+            query = dns.message.make_query(initial + ".", "A")
+            reply = dns.message.make_response(query)
+            alias = f"{case}.edge.example.net."
+            reply.answer.append(dns.rrset.from_text(initial + ".", 60, "IN", "CNAME", alias))
+            reply.answer.append(dns.rrset.from_text(alias, 60, "IN", "A", "8.8.8.8"))
+            session.keep("dns", dict(question=[initial + ".", "A"]), reply.to_wire())
+            raise AliasOutsideScope({alias})
+        session.keep("tls", dict(origin=f"https://{initial}", peer="1.1.1.1", verified=True))
+        other = next(host for host in session.hosts if host != initial)
+        phase = failure if failure in {"tls_handshake", "http_headers", "dns"} else "tcp_connect"
+        with operation(
+            phase,
+            timeout=1 if failure == "short_timeout" else 5,
+            origin=f"https://{other}",
+            peer="8.8.8.8",
+            proof_expiry=session.clock() + 60,
+        ):
+            raise TimeoutError
+
+    def process(self, lane, command, _window, _seconds, _cancelled):
+        case = self.path.name
+        events.append((case, lane))
+        self.record(f"{lane}-start.json", lane=lane)
+        if lane == "wma":
+            seal = workflow.check_seal(batch, load(batch / "control/approval.json"))
+            assert set(seal["dispositions"]) == {"case-00", failed, "case-02"}
+            assert seal["dispositions"][failed]["status"] == "excluded"
+            assert seal["dispositions"][case]["status"] == "eligible"
+            self.record(f"{lane}-exit.json", lane=lane, exit_code=0)
+            if failure == "mixed_post_wma_tamper" and case == "case-02":
+                path = batch / "reference" / case / "labels.json"
+                labels = load(path)
+                labels["family"] = "changed-after-wma"
+                write(path, labels, replace=True)
+            return Outcome.CLEAN
+        assert command[-1] == case
+        try:
+            workflow.reference_worker(batch, case)
+        except (Stop, TimeoutError) as error:
+            if failure == "integrity":
+                (batch / "reference" / case / "0001.json").write_text("{}")
+            self.record(
+                f"{lane}-exit.json", lane=lane, exit_code=3 if isinstance(error, Stop) else 1
+            )
+            return Outcome.STOP
+        self.record(f"{lane}-exit.json", lane=lane, exit_code=0)
+        return Outcome.CLEAN
+
+    monkeypatch.setattr(workflow, "observe", observe)
+    monkeypatch.setattr(ProcessSupervisor, "worker", process)
+    prompts = iter([*answers(batch, confirm=True), "" if continues else "REUSE synthetic basis"])
+    assert (
+        workflow.guided_run(batch, ask=lambda _: next(prompts), display=lambda _: None) is continues
+    )
+    assert (batch / "control/attempt.json").is_file()
+    assert (batch / "control/approval.json").is_file()
+    if not all_excluded:
+        assert (batch / "reference/case-00/summary.json").is_file()
+    assert not (batch / f"control/{failed}/wma-approval.json").exists()
+    diagnostic = load(batch / f"control/{failed}/reference-failure.json")
+    report = read(batch / "discrepancy-review.txt").decode()
+    assert "Selected: 3." in report
+    if all_excluded:
+        assert events == [(case, "reference") for case in ("case-00", failed, "case-02")]
+        assert not list((batch / "control").glob("*/wma-approval.json"))
+        assert not (batch / "control/initial-score.json").exists()
+        if continues:
+            seal = workflow.check_seal(batch, load(batch / "control/approval.json"))
+            assert all(item["status"] == "excluded" for item in seal["dispositions"].values())
+            assert "Scored: 0" in report
+        else:
+            assert (batch / "control/reference-seal.json").exists() == (
+                failure == "all_excluded_frozen_tamper"
+            )
+    elif failure == "mixed_post_wma_tamper":
+        assert events[-2:] == [("case-00", "wma"), ("case-02", "wma")]
+        assert load(batch / "control/stop.json")["reason"] == "reference seal changed"
+    elif continues:
+        reason, phase = (
+            ("alias_outside_scope", "dns") if failure == "alias" else ("operation_timeout", failure)
+        )
+        assert diagnostic["detail"]["stage"] == phase
+        assert events == [
+            ("case-00", "reference"),
+            (failed, "reference"),
+            ("case-02", "reference"),
+            ("case-00", "wma"),
+            ("case-02", "wma"),
+        ]
+        for dataset in load(batch / "control/artifact-binding.json")["datasets"].values():
+            assert dataset["selected"] == 3
+            assert set(dataset["outside_scorer"]) == {"case-00", failed, "case-02"}
+            assert dataset["exclusions"] == {failed: f"{reason} ({phase})"}
+        assert f"reference excluded ({reason}" in report
+    else:
+        assert events == [("case-00", "reference"), (failed, "reference")]
+        assert (batch / "control/stop.json").is_file()
+        assert not (batch / "control/reference-seal.json").exists()
+        assert "case-02: reference not run; WMA not run" in report
+        if failure == "disposition_integrity":
+            assert load(batch / "control/stop.json")["reason"] == "reference exclusion changed"
+    if not continues:
+        control = batch / "control"
+        stop = load(control / "stop.json")
+        assert stop["state"] == "stopped"
+        assert load(control / "measurement.json")["disposition"] == stop["reason"]
+        assert not (control / "artifact-binding.json").exists()
+        assert not (control / "initial-score.json").exists()
+        assert not (control / "retention-decision.json").exists()

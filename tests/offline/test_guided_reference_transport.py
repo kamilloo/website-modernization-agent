@@ -38,6 +38,12 @@ STAMP = datetime(2026, 1, 1, tzinfo=UTC)
         ("unapproved-alias", "address alias is outside scope"),
         ("nonpublic-alias", "prohibited DNS answer"),
         ("alias-redirect", "outside root origin"),
+        ("dns-timeout", "dns"),
+        ("connect-timeout", "tcp_connect"),
+        ("handshake-timeout", "tls_handshake"),
+        ("header-timeout", "http_headers"),
+        ("body-timeout", "http_body"),
+        ("shared-destination", "shared destination after case exclusion"),
     ],
 )
 def test_reference_requires_fresh_consistent_address_proof(scenario, error):
@@ -70,6 +76,8 @@ def test_reference_requires_fresh_consistent_address_proof(scenario, error):
             self.address = address
             if self.kind == socket.SOCK_STREAM:
                 connected.append(address)
+                if scenario == "connect-timeout":
+                    raise TimeoutError
                 if scenario == "expired-in-connect":
                     elapsed = 60
 
@@ -87,9 +95,18 @@ def test_reference_requires_fresh_consistent_address_proof(scenario, error):
         def recv(self, _size):
             nonlocal elapsed
             if self.kind == socket.SOCK_STREAM:
+                if scenario == "header-timeout":
+                    raise TimeoutError
+                if scenario == "body-timeout":
+                    if getattr(self, "headers_sent", False):
+                        raise TimeoutError
+                    self.headers_sent = True
+                    return b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n"
                 if scenario == "alias-redirect":
                     return f"HTTP/1.1 302 Found\r\nLocation: http://{alias}/\r\n\r\n".encode()
                 return b"HTTP/1.1 404 Not Found\r\n\r\n"
+            if scenario == "dns-timeout":
+                raise TimeoutError
             query = self.query
             assert query.question[0].name.to_text() == HOST + "."
             reply = dns.message.make_response(query)
@@ -165,6 +182,7 @@ def test_reference_requires_fresh_consistent_address_proof(scenario, error):
         clock=lambda: elapsed,
         wall=lambda: STAMP + timedelta(seconds=elapsed),
         open_socket=lambda _, kind: Wire(kind),
+        excluded_peers={"8.8.8.8"} if scenario == "shared-destination" else (),
     )
     url = f"http://{HOST}/"
     if scenario == "tls-peer":
@@ -177,7 +195,20 @@ def test_reference_requires_fresh_consistent_address_proof(scenario, error):
             return tls
 
         session.context.wrap_socket = wrong_tls_peer
-    if error is None:
+    if scenario == "handshake-timeout":
+        url = f"https://{HOST}/"
+
+        def handshake_timeout(_tcp, *, server_hostname):
+            assert server_hostname == HOST
+            raise TimeoutError
+
+        session.context.wrap_socket = handshake_timeout
+    if scenario.endswith("-timeout"):
+        with pytest.raises(TimeoutError) as caught:
+            session.root(url)
+        assert caught.value.guided_operation["stage"] == error
+        assert session.stopped
+    elif error is None:
         session.root(url)
         assert connected == [("8.8.8.8", 80)] and len(sent_http) == 1
         assert f"Host: {HOST}\r\n".encode() in sent_http[0]
