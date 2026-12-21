@@ -10,6 +10,8 @@ from hashlib import sha256
 from pathlib import Path
 from threading import Barrier
 
+import dns.message
+import dns.rrset
 import pytest
 from discovery_cases import HOST, page, redirect
 from test_discovery import fake_resolvers
@@ -22,6 +24,7 @@ from website_modernization import evaluation_replay
 from website_modernization.discovery import workflow
 from website_modernization.discovery.store import Store
 from website_modernization.models.dns import RecordType
+from website_modernization.network import resolver as dns_resolver
 from website_modernization.network.budget import Budget
 from website_modernization.network.pilot import PilotStop, active
 
@@ -220,6 +223,72 @@ def test_nonpublic_resolution_never_dials(tmp_path, monkeypatch, boundary_setup)
     with Boundary([]) as sockets, pytest.raises(PilotStop, match="destination_authorization"):
         collection.collect(plan, approval, allow_network=True)
     assert not sockets.sockets and not (output / "receipt.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("scenario", "stop"),
+    [
+        ("public", None),
+        ("unapproved", "alias_outside_scope"),
+        ("nonpublic", "destination_authorization"),
+        ("redirect", "destination_outside_scope"),
+    ],
+)
+def test_collection_dns_only_alias_through_t02_and_web(
+    tmp_path, monkeypatch, boundary_setup, scenario, stop
+):
+    alias = "edge.example.net."
+    questions = list(plan_document()["questions"])
+    if scenario != "unapproved":
+        questions.extend(
+            (alias, kind) for kind in (RecordType.A, RecordType.AAAA, RecordType.CNAME)
+        )
+    ca, trusted, _ = certificate_fixture(tmp_path, hostname=HOST)
+    plan, approval, output = documents(tmp_path, questions=questions)
+    queried = []
+
+    def respond(request, resolver, budget, *, tcp):
+        question = request.question[0]
+        name, kind = question.name.to_text(), dns.rdatatype.to_text(question.rdtype)
+        assert name != alias
+        active.get().dns(name, kind, resolver, budget, tcp)
+        queried.append(kind)
+        reply = dns.message.make_response(request)
+        if name == HOST + "." and kind in {"A", "AAAA", "CNAME"}:
+            reply.answer.append(dns.rrset.from_text(name, 60, "IN", "CNAME", alias))
+            if kind == "A":
+                address = "127.0.0.1" if scenario == "nonpublic" else "8.8.8.8"
+                reply.answer.append(dns.rrset.from_text(alias, 60, "IN", "A", address))
+            if kind == "AAAA":
+                reply.authority.append(
+                    dns.rrset.from_text(
+                        "example.net.",
+                        60,
+                        "IN",
+                        "SOA",
+                        "ns.example.net. hostmaster.example.net. 1 60 60 60 60",
+                    )
+                )
+        return reply
+
+    monkeypatch.setattr(dns_resolver, "_exchange", respond)
+    wires = []
+    if scenario == "public":
+        wires = [Wire(page()), Wire(page(status=204), context=trusted), Wire(context=trusted)]
+    if scenario == "redirect":
+        wires = [Wire(redirect(f"https://{alias.removesuffix('.')}/"))]
+    with Boundary(wires, ca) as sockets:
+        if stop:
+            with pytest.raises(PilotStop, match=stop):
+                collection.collect(plan, approval, allow_network=True)
+            assert not (output / "receipt.json").exists()
+        else:
+            receipt = collection.collect(plan, approval, allow_network=True)
+            assert receipt is not None and receipt.connection_attempts == 3
+            assert "CNAME" in queried
+        assert len(sockets.sockets) == len(wires)
+    if scenario == "unapproved":
+        assert queried == ["A"]
 
 
 def test_preflight_expired_window(tmp_path):

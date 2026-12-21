@@ -4,10 +4,11 @@ import argparse
 import os
 import sys
 from datetime import timedelta
+from pathlib import Path
 
 from guided.reference import Stop
 from guided.scope import PRIVATE, REPO, check_root, checked_scope, prepare
-from guided.storage import digest, now, read
+from guided.storage import digest, load, now, read
 from guided.supervisor import ProcessSupervisor
 from guided.workflow import (
     display_scope,
@@ -38,6 +39,9 @@ def main():
         "--retention-review", action="store_true", help="record a private retention decision"
     )
     parser.add_argument("--resolver", default="9.9.9.9", help="proposed numeric resolver")
+    parser.add_argument(
+        "--dns-aliases", type=Path, help="private case-to-alias JSON for a fresh proposal"
+    )
     retention = parser.add_mutually_exclusive_group()
     retention.add_argument("--retention-days", type=int, help="fixed deletion period when required")
     retention.add_argument(
@@ -45,6 +49,17 @@ def main():
     )
     parser.add_argument("--hours", type=int, default=8, help="exact approval validity in hours")
     args = parser.parse_args()
+    if args.dns_aliases is not None and any(
+        (
+            args.run,
+            args.stop,
+            args.reference_worker,
+            args.initial_score,
+            args.offline_score,
+            args.retention_review,
+        )
+    ):
+        parser.error("--dns-aliases is only for offline preparation")
     if (
         not args.batch.isascii()
         or not args.batch.replace("-", "").isalnum()
@@ -72,6 +87,8 @@ def main():
             return 0 if guided_run(root) else 3
         else:
             sys.addaudithook(no_sockets)
+            if args.dns_aliases is not None and root.exists():
+                raise ValueError("DNS-only aliases require a fresh batch")
             if not root.exists():
                 (source,) = (REPO / "input").glob("*screened-candidates*.csv")
                 start = now()
@@ -83,6 +100,7 @@ def main():
                     review_days=args.retention_review_days,
                     starts=start,
                     ends=start + timedelta(hours=args.hours),
+                    dns_aliases=load(args.dns_aliases.absolute()) if args.dns_aliases else None,
                 )
             snapshot = digest(read(root / "control/scope.json"))
             display_scope(root, checked_scope(root, snapshot), print, snapshot)

@@ -34,12 +34,23 @@ STAMP = datetime(2026, 1, 1, tzinfo=UTC)
         ("target-peer", "peer mismatch"),
         ("tls-peer", "peer mismatch"),
         ("referral", "closer referral"),
+        ("external-alias", None),
+        ("unapproved-alias", "address alias is outside scope"),
+        ("nonpublic-alias", "prohibited DNS answer"),
+        ("alias-redirect", "outside root origin"),
     ],
 )
 def test_reference_requires_fresh_consistent_address_proof(scenario, error):
     elapsed = 0
     connected = []
     sent_http = []
+    external = scenario in {
+        "external-alias",
+        "unapproved-alias",
+        "nonpublic-alias",
+        "alias-redirect",
+    }
+    alias = "edge.example.net" if external else ALIAS
 
     class Wire:
         def __init__(self, kind):
@@ -76,20 +87,27 @@ def test_reference_requires_fresh_consistent_address_proof(scenario, error):
         def recv(self, _size):
             nonlocal elapsed
             if self.kind == socket.SOCK_STREAM:
+                if scenario == "alias-redirect":
+                    return f"HTTP/1.1 302 Found\r\nLocation: http://{alias}/\r\n\r\n".encode()
                 return b"HTTP/1.1 404 Not Found\r\n\r\n"
             query = self.query
+            assert query.question[0].name.to_text() == HOST + "."
             reply = dns.message.make_response(query)
             kind = query.question[0].rdtype
             owner = HOST + "."
-            if scenario in {"alias", "referral"} or (
-                scenario == "inconsistent-alias" and kind == 1
+            if (
+                external
+                or scenario in {"alias", "referral"}
+                or (scenario == "inconsistent-alias" and kind == 1)
             ):
-                reply.answer.append(dns.rrset.from_text(owner, 60, "IN", "CNAME", ALIAS + "."))
-                owner = ALIAS + "."
+                reply.answer.append(dns.rrset.from_text(owner, 60, "IN", "CNAME", alias + "."))
+                owner = alias + "."
             if scenario == "refused":
                 reply.set_rcode(dns.rcode.REFUSED)
             elif kind == 1:
                 answers = ["8.8.8.8", "127.0.0.1"] if scenario == "mixed" else ["8.8.8.8"]
+                if scenario == "nonpublic-alias":
+                    answers = ["127.0.0.1"]
                 ttl = 0 if scenario == "zero-positive" else 60
                 reply.answer.append(dns.rrset.from_text(owner, ttl, "IN", "A", *answers))
             elif scenario == "nxdomain":
@@ -98,7 +116,7 @@ def test_reference_requires_fresh_consistent_address_proof(scenario, error):
                 minimum = 0 if scenario == "zero-negative" else 60
                 reply.authority.append(
                     dns.rrset.from_text(
-                        HOST + ".",
+                        (alias if external else HOST) + ".",
                         60,
                         "IN",
                         "SOA",
@@ -125,7 +143,12 @@ def test_reference_requires_fresh_consistent_address_proof(scenario, error):
     plan = {
         "hosts": [HOST],
         "resolver": {"address": "9.9.9.9", "port": 53},
-        "questions": [(name + ".", kind) for name in (HOST, ALIAS) for kind in ("A", "AAAA")],
+        "questions": [
+            (name + ".", kind)
+            for name in ((HOST,) if external else (HOST, ALIAS))
+            for kind in ("A", "AAAA")
+        ],
+        "dns_only_aliases": [alias] if external and scenario != "unapproved-alias" else [],
         "starts_at": STAMP.isoformat(),
         "expires_at": (STAMP + timedelta(minutes=5)).isoformat(),
         "seconds": 300,
@@ -157,12 +180,15 @@ def test_reference_requires_fresh_consistent_address_proof(scenario, error):
     if error is None:
         session.root(url)
         assert connected == [("8.8.8.8", 80)] and len(sent_http) == 1
+        assert f"Host: {HOST}\r\n".encode() in sent_http[0]
         assert session.transactions == 2
     else:
         with pytest.raises(RuntimeError, match=error):
             session.root(url)
-        assert not sent_http
-        assert bool(connected) == (scenario in {"expired-in-connect", "target-peer", "tls-peer"})
+        assert len(sent_http) == (1 if scenario == "alias-redirect" else 0)
+        assert bool(connected) == (
+            scenario in {"expired-in-connect", "target-peer", "tls-peer", "alias-redirect"}
+        )
         prior = session.transactions
         with pytest.raises(RuntimeError, match="lane stopped"):
             session.root(url)

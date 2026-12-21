@@ -63,6 +63,9 @@ class Session:
         if address_disposition(self.resolver) != "permitted" or plan["resolver"]["port"] != 53:
             raise Stop("invalid resolver")
         self.questions = frozenset(map(tuple, plan["questions"]))
+        self.dns_only_aliases = frozenset(
+            checked_hostname(name) + "." for name in plan.get("dns_only_aliases", [])
+        )
         self.clock, self.wall, self.wait, self.open_socket = clock, wall, wait, open_socket
         self.retain, self.cancelled = retain, cancelled
         self.start = datetime.fromisoformat(plan["starts_at"])
@@ -156,15 +159,18 @@ class Session:
             dns.rcode.NXDOMAIN,
         }:
             raise Stop("DNS server stop")
-        if kind in {"A", "AAAA"}:
-            for rrset in reply.answer:
-                if rrset.rdtype == dns.rdatatype.CNAME:
-                    for item in rrset:
-                        if (item.target.canonicalize().to_text(), kind) not in self.questions:
-                            raise Stop("address alias is outside scope")
-                if rrset.rdtype in {dns.rdatatype.A, dns.rdatatype.AAAA}:
-                    if any(address_disposition(item.address) != "permitted" for item in rrset):
-                        raise Stop("prohibited DNS answer")
+        for rrset in reply.answer:
+            if rrset.rdtype == dns.rdatatype.CNAME:
+                for item in rrset:
+                    alias = item.target.canonicalize().to_text()
+                    approved_alias = (
+                        kind in {"A", "AAAA", "CNAME"} and alias in self.dns_only_aliases
+                    )
+                    if not approved_alias and (alias, kind) not in self.questions:
+                        raise Stop("address alias is outside scope")
+            if rrset.rdtype in {dns.rdatatype.A, dns.rdatatype.AAAA} and kind in {"A", "AAAA"}:
+                if any(address_disposition(item.address) != "permitted" for item in rrset):
+                    raise Stop("prohibited DNS answer")
         return reply
 
     def address(self, host):

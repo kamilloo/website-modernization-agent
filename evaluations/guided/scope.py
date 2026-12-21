@@ -16,6 +16,7 @@ from website_modernization.evaluation_collection import (
 from website_modernization.evaluation_replay import policy_pins
 from website_modernization.models.dns import RecordType, query_plan
 from website_modernization.models.web import web_hosts
+from website_modernization.network.policy import MAX_ALIASES, checked_hostname
 from website_modernization.pilot import implementation_sha256
 
 from .reference import VERSION
@@ -31,6 +32,7 @@ PRIVATE = REPO / "evaluations/private"
 PROCEDURE = REPO / "docs/evaluation/m08-guided-procedure.md"
 PWA = REPO / "docs/specifications/public-website-assessment-policy.md"
 MAX_FACT_GAP = 20 * 60
+ALIAS_TYPES = (RecordType.A, RecordType.AAAA, RecordType.CNAME)
 
 
 def check_root(root):
@@ -61,7 +63,30 @@ def require_guided_acceptance():
         raise ValueError("use the accepted, locked M08-B-03 installation")
 
 
-def prepare(root, inventory_path, *, resolver, retention, starts, ends, review_days=365):
+def native_questions(host, domain, hosts):
+    return set(query_plan(host, domain)) | {
+        (name + ".", kind) for name in hosts for kind in (RecordType.A, RecordType.AAAA)
+    }
+
+
+def alias_questions(aliases, questions):
+    if not isinstance(aliases, list) or len(aliases) > MAX_ALIASES:
+        raise ValueError("use a bounded list of DNS-only aliases per case")
+    names = {name for name, _ in questions}
+    aliases_seen = set()
+    for alias in aliases:
+        if not isinstance(alias, str) or checked_hostname(alias) == "rdap.dns.pl":
+            raise ValueError("DNS-only alias must be an eligible canonical hostname")
+        name = alias + "."
+        if name in names or name in aliases_seen:
+            raise ValueError("DNS-only aliases must be distinct from planned DNS names")
+        aliases_seen.add(name)
+    return {(name, kind) for name in aliases_seen for kind in ALIAS_TYPES}
+
+
+def prepare(
+    root, inventory_path, *, resolver, retention, starts, ends, review_days=365, dns_aliases=None
+):
     check_root(root)
     pins = current_pins()
     if retention is not None and not 1 <= retention <= 90:
@@ -74,12 +99,12 @@ def prepare(root, inventory_path, *, resolver, retention, starts, ends, review_d
         rows = sorted(csv.DictReader(stream), key=lambda row: row["case_id"])
     if len(rows) != 54 or len({row["case_id"] for row in rows}) != 54:
         raise ValueError("expected the screened inventory of 54 cases")
-    if not PRIVATE.exists():
-        PRIVATE.mkdir(mode=0o700)
-    root.mkdir(mode=0o700)
-    for folder in ("control", "reference", "wma", "scoring"):
-        mkdir(root / folder)
-    cases = {}
+    dns_aliases = {} if dns_aliases is None else dns_aliases
+    if not isinstance(dns_aliases, dict) or dns_aliases.keys() - {
+        row["case_id"] for row in rows[:3]
+    }:
+        raise ValueError("DNS-only aliases must name cases in the proposed batch")
+    plans = []
     for row in rows[:3]:
         case = row["case_id"]
         if (
@@ -91,10 +116,18 @@ def prepare(root, inventory_path, *, resolver, retention, starts, ends, review_d
             raise ValueError("invalid screened case identifier")
         host, domain = row["normalized_hostname"], row["registrable_domain"]
         hosts = web_hosts(host, domain)
-        questions = set(query_plan(host, domain))
-        questions.update(
-            (name + ".", kind) for name in hosts for kind in (RecordType.A, RecordType.AAAA)
-        )
+        questions = native_questions(host, domain, hosts)
+        aliases = dns_aliases.get(case, [])
+        extra_questions = alias_questions(aliases, questions)
+        plans.append((row, hosts, questions, aliases, extra_questions))
+    if not PRIVATE.exists():
+        PRIVATE.mkdir(mode=0o700)
+    root.mkdir(mode=0o700)
+    for folder in ("control", "reference", "wma", "scoring"):
+        mkdir(root / folder)
+    cases = {}
+    for row, hosts, questions, aliases, extra_questions in plans:
+        case, host = row["case_id"], row["normalized_hostname"]
         control = root / "control" / case
         for parent in (control, root / "reference" / case, root / "wma" / case):
             mkdir(parent)
@@ -113,6 +146,7 @@ def prepare(root, inventory_path, *, resolver, retention, starts, ends, review_d
         )
         proposal = dict(
             common,
+            questions=sorted(questions | extra_questions),
             schema_version="1.1",
             purpose="m08-public-evaluation",
             market="PL",
@@ -138,6 +172,7 @@ def prepare(root, inventory_path, *, resolver, retention, starts, ends, review_d
             control / "reference-plan.json",
             dict(
                 common,
+                dns_only_aliases=sorted(aliases),
                 initial_hostname=host,
                 seconds=300,
                 connections=8,
@@ -190,7 +225,19 @@ def checked_scope(root, expected=None):
         wma = checked_plan(root, case, "wma", entry)
         if any(reference.get(field) != wma.get(field) for field in RETENTION_FIELDS):
             raise ValueError("reference and WMA retention obligations differ")
+        wma_questions = set(map(tuple, wma["questions"]))
+        # Collection preflight verifies the native registrable domain of the SOA owner.
         collect(control / "wma-plan.json")
+        (domain,) = (name.removesuffix(".") for name, kind in wma_questions if kind == "SOA")
+        questions = native_questions(wma["websites"][0], domain, wma["hosts"])
+        extra_questions = alias_questions(reference.get("dns_only_aliases", []), questions)
+        if (
+            reference["hosts"] != wma["hosts"]
+            or reference["initial_hostname"] != wma["websites"][0]
+            or set(map(tuple, reference["questions"])) != questions
+            or wma_questions != questions | extra_questions
+        ):
+            raise ValueError("reference and WMA web or DNS scope differs")
         info = (control / "ledger").lstat()
         if [info.st_dev, info.st_ino] != entry["ledger"]:
             raise ValueError("prepared approval ledger identity changed")
