@@ -15,7 +15,7 @@ The accepted packaged WMA collector remains byte-for-byte identical. Its nonzero
 
 | Check | Result |
 | --- | --- |
-| Baseline and final pytest collection | All 1,047 original scenario IDs preserved. Nineteen synthetic scenarios added for operation phases, verified exclusions, isolation, frozen dispositions, zero eligible cases, coverage and mandatory stops. |
+| Baseline and final pytest collection | All 1,047 original scenario IDs preserved. Twenty synthetic scenarios added for operation phases, verified exclusions, isolation, frozen dispositions, zero eligible cases, coverage and mandatory stops. |
 | Locked dependencies, Ruff and mypy | Passed with the project environment and `uv.lock`. |
 | Guided CLI and wheel | CLI help passed in the checkout environment and accepted wheel environment under the offline guard for installed-wheel smoke. Offline build and wheel verification passed. The built wheel matched the accepted activation wheel byte for byte. |
 | Pilot custody | Both inventories and consumed approval bindings matched under the socket guard. The original 117 and 163 files remain in their private batch directories. |

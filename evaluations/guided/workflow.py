@@ -62,11 +62,7 @@ def check_seal(root, approval):
             if seal["reference"].get(labels) != disposition["labels"]:
                 raise ValueError("eligible reference labels changed")
         elif disposition["status"] == "excluded":
-            case_root = root / "control" / case
-            if (
-                labels in seal["reference"]
-                or load(case_root / "reference-exclusion.json") != disposition
-            ):
+            if labels in seal["reference"]:
                 raise ValueError("reference exclusion changed")
             check_exclusion(root, case, scope["cases"][case], disposition)
         else:
@@ -338,8 +334,13 @@ def final_report(root, scope, times, reason):
         excluded = control / "reference-exclusion.json"
         reference_status = "complete" if reference.exists() else "unavailable"
         if excluded.exists():
-            failure = load(excluded)
-            reference_status = f"excluded ({failure['reason']}, {failure['stage']})"
+            try:
+                failure = load(excluded)
+                check_exclusion(root, case, scope["cases"][case], failure)
+            except (OSError, ValueError, KeyError, TypeError):
+                reference_status = "unavailable (exclusion integrity failure)"
+            else:
+                reference_status = f"excluded ({failure['reason']}, {failure['stage']})"
         elif not (control / "reference-start.json").exists():
             reference_status = "not run"
         lines.append(
@@ -485,6 +486,8 @@ def guided_run(root, *, ask=input, display=print):
         try:
             dispositions = {}
             for case in scope["cases"]:
+                for previous, frozen in dispositions.items():
+                    check_exclusion(root, previous, scope["cases"][previous], frozen)
                 disposition = worker(
                     root,
                     supervisor,

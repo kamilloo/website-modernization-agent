@@ -594,6 +594,7 @@ def test_reference_status_denominator(kind):
         ("security", False),
         ("budget", False),
         ("integrity", False),
+        ("disposition_integrity", False),
         ("cancellation", False),
     ],
 )
@@ -602,12 +603,20 @@ def test_verified_exclusion_controls_continuation(batch, monkeypatch, failure, c
     historical.mkdir()
     (historical / "construction-lubuskie.json").write_bytes(b"synthetic")
     monkeypatch.setattr(workflow, "REPO", batch.parent)
-    monkeypatch.setattr(workflow, "sleep", lambda _: None)
     monkeypatch.setattr(workflow, "adjudicate", lambda *_: unresolved_review())
     monkeypatch.setattr(workflow, "wma_worker", lambda *_: None)
     monkeypatch.setattr(workflow, "run", lambda *_args, **_kw: SimpleNamespace(returncode=0))
     events = []
     failed = "case-01"
+
+    def pace(_seconds):
+        marker = batch / "control" / failed / "reference-exclusion.json"
+        if failure == "disposition_integrity" and marker.exists():
+            disposition = load(marker)
+            disposition["reason"] = "alias_outside_scope"
+            write(marker, disposition, replace=True)
+
+    monkeypatch.setattr(workflow, "sleep", pace)
 
     def observe(session):
         case = session.plan["case_id"]
@@ -713,3 +722,5 @@ def test_verified_exclusion_controls_continuation(batch, monkeypatch, failure, c
         assert (batch / "control/stop.json").is_file()
         assert not (batch / "control/reference-seal.json").exists()
         assert "case-02: reference not run; WMA not run" in report
+        if failure == "disposition_integrity":
+            assert load(batch / "control/stop.json")["reason"] == "reference exclusion changed"

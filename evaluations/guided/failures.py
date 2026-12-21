@@ -52,10 +52,16 @@ def binding(root, case, entry):
 def check_exclusion(root, case, entry, disposition):
     control = root / "control" / case
     raw = read(control / "reference-failure.json")
+    record = json.loads(raw)
+    detail = record["detail"]
     if (
-        digest(raw) != disposition["diagnostic"]
+        disposition["status"] != "excluded"
+        or disposition["reason"] != detail["reason"]
+        or disposition["stage"] != detail["stage"]
+        or digest(raw) != disposition["diagnostic"]
         or digest(read(control / "reference-exit.json")) != disposition["exit"]
-        or json.loads(raw)["binding"] != binding(root, case, entry)
+        or record["binding"] != binding(root, case, entry)
+        or load(control / "reference-exclusion.json") != disposition
         or (control / "reference-supervisor-stop.json").exists()
     ):
         raise ValueError("reference exclusion changed")
@@ -102,10 +108,13 @@ def exclusion(root, case, scope):
                 previous = load(marker.with_name("reference-failure.json"))["detail"]
                 if names & {name.removesuffix(".") for name in previous["names"]}:
                     return None
-        last = observations[next(reversed(observations))]
+        metadata_name = next(reversed(observations))
+        last = observations[metadata_name]
         if last["kind"] != "dns" or last["facts"]["question"] not in plan["questions"]:
             return None
         artifact = last["artifact"]
+        if artifact["name"] != metadata_name.removesuffix(".json") + ".raw":
+            raise ValueError("reference DNS evidence locator changed")
         wire = read(journal / artifact["name"])
         if digest(wire) != {key: artifact[key] for key in ("bytes", "sha256")}:
             raise ValueError("reference DNS evidence changed")
