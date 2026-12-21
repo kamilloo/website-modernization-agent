@@ -10,7 +10,7 @@ from pathlib import Path
 from time import monotonic, sleep
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from .discovery.contracts import BATCH_CAP, ArtifactRef, AuditReport, RunSettings
 from .discovery.store import Store, directory, serialize
@@ -25,7 +25,7 @@ from .network.policy import address_disposition
 from .pilot import (
     Approval,
     Digest,
-    Plan,
+    PlanScope,
     Session,
     implementation_sha256,
     load,
@@ -34,21 +34,43 @@ from .pilot import (
 from .supply.manual_importer import ManualImporter
 
 PURPOSE = "m08-public-evaluation"
+RETENTION_POLICY_ACCEPTED = False
 
 
-class CollectionPlan(Plan):
+def require_retention_policy_acceptance() -> None:
+    if not RETENTION_POLICY_ACCEPTED:
+        raise ValueError("Accept the revised retention policy and regenerate the collection plans.")
+
+
+class CollectionPlan(PlanScope):
     purpose: Literal["m08-public-evaluation"]
     market: Literal["PL"]
     case_id: Key
     output: Annotated[str, Field(min_length=1, max_length=253)]
     approval_ledger: Annotated[str, Field(min_length=1, max_length=253)]
     evaluation_policy_pins: Digest
+    retention_days: Annotated[int, Field(ge=1, le=90)] | None = None
+    retention_review_days: Annotated[int, Field(ge=1, le=365)] | None = None
     websites: tuple[str]
     hosts: Annotated[tuple[str, ...], Field(min_length=1, max_length=2)]
     seconds: Annotated[int, Field(ge=1, le=600)] = 600
     connections: Annotated[int, Field(ge=1, le=24)] = 24
     transactions: Annotated[int, Field(ge=1, le=120)] = 120
     application_response_bytes: Annotated[int, Field(ge=1, le=24 * 1024 * 1024)] = 24 * 1024 * 1024
+
+    @model_validator(mode="after")
+    def retention_schedule_required(self) -> "CollectionPlan":
+        if self.retention_days is None and self.retention_review_days is None:
+            raise ValueError("Collection requires a retention review interval or deletion period.")
+        return self
+
+    def retention_schedule(self, start: datetime) -> dict[str, datetime]:
+        dates = {}
+        if self.retention_review_days is not None:
+            dates["review_by"] = start + timedelta(days=self.retention_review_days)
+        if self.retention_days is not None:
+            dates["delete_by"] = start + timedelta(days=self.retention_days)
+        return dates
 
 
 class CollectionApproval(Approval):
@@ -81,7 +103,8 @@ class Receipt(BaseModel, frozen=True):
     dns_attempts: int
     connection_attempts: int
     reserved_application_bytes: int
-    delete_by: AwareDatetime
+    delete_by: AwareDatetime | None = None
+    review_by: AwareDatetime | None = None
 
 
 def _validate_scope(plan: CollectionPlan) -> None:
@@ -182,6 +205,8 @@ def collect(
         raise ValueError("A separate ordinary collection approval is required.")
     plan, plan_digest = load(plan_path, CollectionPlan, private=True)
     approval, approval_digest = load(approval_path, CollectionApproval, private=True)
+    if plan.retention_review_days is not None:
+        require_retention_policy_acceptance()
     if (
         approval.plan_sha256 != plan_digest
         or approval.revision != plan.revision
@@ -275,7 +300,7 @@ def collect(
             dns_attempts=session.dns_attempts,
             connection_attempts=session.connection_attempts,
             reserved_application_bytes=session.reserved_application_bytes,
-            delete_by=start + timedelta(days=plan.retention_days),
+            **plan.retention_schedule(start),
         )
         store._atomic(parent, "receipt.json", serialize(receipt))
     return receipt

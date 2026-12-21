@@ -11,7 +11,7 @@ Use the repository's locked Linux environment. For example, when the dependency 
 .venv/bin/pytest -q -p no:cacheprovider --no-cov tests/offline/test_guided_evaluation.py
 ```
 
-The default command prepares or displays a proposal under the ignored `evaluations/private/` root. It needs the operator's existing screened inventory. The optional switches change the proposed numeric resolver, retention days and validity window for a new proposal. Existing plans retain their exact bytes. Once the procedure and exact batch have been separately reviewed, `--run` opens the operator approval prompt, and `--stop` records a durable cancellation for the named batch. For this synthetic walkthrough, use the test command above through every stage.
+The default command prepares or displays a proposal under the ignored `evaluations/private/` root. It needs the operator's existing screened inventory. The optional switches change the proposed numeric resolver, retention review interval or fixed deletion period, and validity window for a new proposal. Existing plans retain their exact bytes. The review build blocks `--run`. After policy acceptance and regeneration against the accepted pins, `--run` opens the exact-batch approval prompt. The `--stop` option records a durable cancellation for the named batch. For this synthetic walkthrough, use the test command above through every stage.
 
 ```bash
 # Offline preparation only, when the operator's screened inventory is available.

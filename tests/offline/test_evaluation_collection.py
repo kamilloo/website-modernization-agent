@@ -60,6 +60,15 @@ def documents(tmp_path, **overrides):
     return plan, approval, output
 
 
+def test_review_based_plan_preflights_but_cannot_claim_before_policy_acceptance(tmp_path):
+    plan, approval, output = documents(tmp_path, retention_days=None, retention_review_days=365)
+    assert collection.collect(plan) is None
+    with pytest.raises(ValueError, match="Accept the revised retention policy"):
+        collection.collect(plan, approval, allow_network=True)
+    assert list(output.iterdir()) == []
+    assert list((tmp_path / "ledger").iterdir()) == []
+
+
 class BoundedResolver(Resolver):
     def __init__(self, address="8.8.8.8"):
         super().__init__()
