@@ -14,6 +14,8 @@ from website_modernization.evaluation_collection import CollectionApproval
 
 from .binding import bind, score_bound
 from .custody import ReferenceJournal, admit
+from .failures import binding as failure_binding
+from .failures import check_exclusion, describe, exclusion
 from .reference import VERSION, Session, observe
 from .retention import (
     PROMPT,
@@ -51,6 +53,24 @@ def check_seal(root, approval):
         seal["reference"] != inventory(root / "reference") or seal["scope"] != approval["scope"]
     ):
         raise ValueError("reference seal changed")
+    if set(seal["dispositions"]) != set(approval["access"]):
+        raise ValueError("reference dispositions do not cover the approved cases")
+    scope = load(root / "control/scope.json")
+    for case, disposition in seal["dispositions"].items():
+        labels = f"{case}/labels.json"
+        if disposition["status"] == "eligible":
+            if seal["reference"].get(labels) != disposition["labels"]:
+                raise ValueError("eligible reference labels changed")
+        elif disposition["status"] == "excluded":
+            case_root = root / "control" / case
+            if (
+                labels in seal["reference"]
+                or load(case_root / "reference-exclusion.json") != disposition
+            ):
+                raise ValueError("reference exclusion changed")
+            check_exclusion(root, case, scope["cases"][case], disposition)
+        else:
+            raise ValueError("unknown frozen reference disposition")
     return seal
 
 
@@ -74,14 +94,33 @@ def reference_worker(root, case):
         ),
     )
     with ProcessSupervisor(root / "control") as control:
+        excluded_peers = set()
+        for path in (root / "control").glob("*/reference-exclusion.json"):
+            disposition = load(path)
+            other = path.parent.name
+            check_exclusion(root, other, scope["cases"][other], disposition)
+            if disposition["reason"] == "operation_timeout":
+                excluded_peers.add(load(path.with_name("reference-failure.json"))["detail"]["peer"])
         session = Session(
             ref,
             trust_file=certifi.where(),
             retain=ReferenceJournal(root / "reference" / case, VERSION),
             cancelled=control.cancelled,
+            excluded_peers=excluded_peers,
         )
-        observe(session)
-        session.remaining()
+        try:
+            observe(session)
+            session.remaining()
+        except Exception as error:
+            write(
+                case_root / "reference-failure.json",
+                dict(
+                    observed_at=now().isoformat(),
+                    binding=failure_binding(root, case, scope["cases"][case]),
+                    detail=describe(error, session),
+                ),
+            )
+            raise
     write(
         root / "reference" / case / "summary.json",
         dict(
@@ -97,7 +136,10 @@ def display_scope(root, scope, display, snapshot):
     display("PRIVATE scope review. Initial three cases only.")
     display("Maximum batch: 480 DNS attempts, 96 target connections, 96 MiB reservations.")
     display("Active lane ceilings: 300 s reference and 600 s WMA per case. Serial root GET only.")
-    display("This decision also confirms the revised procedure has been reviewed.")
+    display(
+        "This decision confirms the revised procedure. Verified case-local exclusions end that "
+        "case; ambiguous or shared failures stop the batch."
+    )
     for case, record in scope["cases"].items():
         plan = checked_plan(root, case, "wma", record)
         reference = checked_plan(root, case, "reference", record)
@@ -125,24 +167,33 @@ def display_scope(root, scope, display, snapshot):
 def worker(root, supervisor, case, lane, command):
     case_root = root / "control" / case
     approval, scope = verify_approval(root)
-    if lane == "wma":
-        check_seal(root, approval)
+    if lane == "wma" and check_seal(root, approval)["dispositions"][case]["status"] != "eligible":
+        raise ValueError("WMA requires an eligible frozen reference disposition")
     plan = checked_plan(root, case, lane, scope["cases"][case])
     with ProcessSupervisor(case_root) as process:
         try:
             result = process.worker(
                 lane, command, window(plan), plan["seconds"], supervisor.cancelled
             )
-            if result is not Outcome.CLEAN:
-                raise ValueError(f"{lane} lane stopped")
         finally:
             process.terminate()
     if supervisor.cancelled():
         raise ValueError("operator cancellation")
+    if result is not Outcome.CLEAN:
+        if lane == "reference" and not (case_root / "reference-supervisor-stop.json").exists():
+            approved = checked_scope(root, approval["scope"])
+            if disposition := exclusion(root, case, approved):
+                write(case_root / "reference-exclusion.json", disposition)
+                return disposition
+        raise ValueError(f"{lane} lane stopped")
+    if lane == "reference" and not (root / "reference" / case / "summary.json").is_file():
+        raise ValueError("reference completion record missing")
+    return None
 
 
 def issue_wma(root, case, approval):
-    check_seal(root, approval)
+    if check_seal(root, approval)["dispositions"][case]["status"] != "eligible":
+        raise ValueError("WMA requires an eligible frozen reference disposition")
     scope = checked_scope(root, approval["scope"])
     control = root / "control" / case
     entry = scope["cases"][case]
@@ -265,16 +316,40 @@ def final_report(root, scope, times, reason):
         f"Selected: {len(scope['cases'])}. Run disposition: {reason}.",
         "",
     ]
+    counts = dict(
+        reference_attempted=0,
+        reference_completed=0,
+        reference_eligible=0,
+        wma_attempted=0,
+        wma_admitted=0,
+    )
+    seal = root / "control/reference-seal.json"
+    dispositions = load(seal)["dispositions"] if seal.exists() else {}
     for case in scope["cases"]:
         control = root / "control" / case
         admitted = control / "admission.json"
         reference = root / "reference" / case / "summary.json"
         attempted = (control / "wma-start.json").exists()
+        counts["reference_attempted"] += (control / "reference-start.json").exists()
+        counts["reference_completed"] += reference.exists()
+        counts["reference_eligible"] += dispositions.get(case, {}).get("status") == "eligible"
+        counts["wma_attempted"] += attempted
+        counts["wma_admitted"] += admitted.exists()
+        excluded = control / "reference-exclusion.json"
+        reference_status = "complete" if reference.exists() else "unavailable"
+        if excluded.exists():
+            failure = load(excluded)
+            reference_status = f"excluded ({failure['reason']}, {failure['stage']})"
+        elif not (control / "reference-start.json").exists():
+            reference_status = "not run"
         lines.append(
-            f"{case}: reference {'complete' if reference.exists() else 'unavailable'}; "
+            f"{case}: reference {reference_status}; "
             f"WMA {'complete' if admitted.exists() else 'attempted' if attempted else 'not run'}"
         )
         for lane in ("reference", "wma"):
+            supervisor_stop = control / f"{lane}-supervisor-stop.json"
+            if supervisor_stop.exists():
+                lines.append(f"  {lane} supervisor reason: {load(supervisor_stop)['reason']}.")
             exit_path = control / f"{lane}-exit.json"
             if exit_path.exists() and load(exit_path)["exit_code"]:
                 lines.append(f"  {lane} stopped. See the private lane log in {control}.")
@@ -287,14 +362,24 @@ def final_report(root, scope, times, reason):
                 f"T03 {bool(admission['t03'])}; T06 {bool(admission['t06'])}."
             )
             lines.append(f"  WMA accounting: {admission['counters']}")
-    for dataset, result in bound.items():
+    lines += ["", f"Coverage across all {len(scope['cases'])} selected cases: {counts}."]
+    for dataset in ("D02", "D03"):
+        result = bound.get(dataset)
+        if result is None:
+            lines.append(f"{dataset}: 0 admitted, 0 scored. All selected cases outside scorer.")
+            continue
         lines.append(
             f"\n{dataset}: {result['status']}; {result['admitted']} admitted; "
             f"{len(result['outside_scorer'])} outside scorer; "
             f"{result['projected_read_bytes']} estimated read bytes.",
         )
-        for case, counts in result["factual_coverage"].items():
-            lines.append(f"  {case} reference HTTP status coverage: {counts}")
+        for case in result["outside_scorer"]:
+            why = result.get("outside_scorer_reasons", {}).get(
+                case, "evidence or eligibility unavailable"
+            )
+            lines.append(f"  {case} outside scorer: {why}.")
+        for case, fact_counts in result["factual_coverage"].items():
+            lines.append(f"  {case} reference HTTP status coverage: {fact_counts}")
         for case, notes in result["comparability"].items():
             lines.extend(f"  {case}: {note}" for note in notes)
         path = root / "scoring" / dataset / "report.json"
@@ -302,11 +387,13 @@ def final_report(root, scope, times, reason):
             report = load(path)
             lines.append(f"  Verified denominators: {report['denominators']}")
             lines.extend(f"  Discrepancy: {row}" for row in report["discrepancies"])
+        else:
+            lines.append("  Scored: 0.")
     lines.append(
         f"\nAutomated execution seconds: {times['automated']:.1f}. "
         f"Interactive scope/reference review seconds: {times['operator']:.1f}."
     )
-    if reason == "completed":
+    if reason == "completed" and counts["reference_eligible"] == len(scope["cases"]):
         multiplier = 54 / len(scope["cases"])
         lines.append(
             f"Linear 54-case workload estimate: {times['automated'] * multiplier / 60:.0f} "
@@ -396,8 +483,9 @@ def guided_run(root, *, ask=input, display=print):
         reason = "completed"
         timer = monotonic()
         try:
+            dispositions = {}
             for case in scope["cases"]:
-                worker(
+                disposition = worker(
                     root,
                     supervisor,
                     case,
@@ -410,14 +498,23 @@ def guided_run(root, *, ask=input, display=print):
                         case,
                     ],
                 )
+                if disposition is not None:
+                    dispositions[case] = disposition
                 sleep(2)
             times["automated"] += monotonic() - timer
             started = review.snapshot()
             reviews = {}
             try:
                 for case in scope["cases"]:
+                    if case in dispositions:
+                        omitted = dispositions[case]
+                        display(
+                            f"{case} excluded from reference review and WMA: {omitted['reason']}."
+                        )
+                        continue
                     reply = adjudicate(root / "reference" / case, ask, display)
-                    write(root / "reference" / case / "labels.json", reply)
+                    labels = write(root / "reference" / case / "labels.json", reply)
+                    dispositions[case] = dict(status="eligible", labels=labels)
                     reviews[case] = reply
             finally:
                 times["operator"] += review.snapshot() - started
@@ -431,12 +528,15 @@ def guided_run(root, *, ask=input, display=print):
                     approval=digest(read(control_dir / "approval.json")),
                     frozen_at=now().isoformat(),
                     reference=inventory(root / "reference"),
+                    dispositions=dispositions,
                     duplicate_cases=duplicate_cases(reviews),
                 ),
             )
             write(control_dir / "reference-pin.json", seal_pin)
             cases = {}
             for case in scope["cases"]:
+                if dispositions[case]["status"] != "eligible":
+                    continue
                 if supervisor.cancelled():
                     raise ValueError("batch cancelled before WMA launch")
                 grant = issue_wma(root, case, approval)
@@ -465,6 +565,11 @@ def guided_run(root, *, ask=input, display=print):
                 root,
                 cases,
                 holdout_conflicts=duplicate_cases(reviews),
+                exclusions={
+                    case: f"{item['reason']} ({item['stage']})"
+                    for case, item in dispositions.items()
+                    if item["status"] == "excluded"
+                },
                 regression_sha256=digest(
                     (REPO / "input/construction-lubuskie.json").read_bytes(),
                 )["sha256"],
@@ -478,10 +583,13 @@ def guided_run(root, *, ask=input, display=print):
             )
             if supervisor.cancelled():
                 raise ValueError("batch cancelled before verified scoring")
-            result = run([sys.executable, str(ENTRY), root.name, "--initial-score"], check=False)
-            if result.returncode:
-                raise ValueError("verified scoring failed")
-        except (OSError, ValueError, KeyboardInterrupt, EOFError) as exc:
+            if cases:
+                result = run(
+                    [sys.executable, str(ENTRY), root.name, "--initial-score"], check=False
+                )
+                if result.returncode:
+                    raise ValueError("verified scoring failed")
+        except (Exception, KeyboardInterrupt) as exc:
             reason = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
             supervisor.record("stop.json", state="stopped", reason=reason)
         finally:
@@ -513,6 +621,7 @@ def guided_run(root, *, ask=input, display=print):
                     key: value * 54 / len(scope["cases"]) for key, value in times.items()
                 }
                 if reason == "completed"
+                and all(item["status"] == "eligible" for item in dispositions.values())
                 else None,
             ),
         )

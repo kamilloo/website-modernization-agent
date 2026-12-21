@@ -1,0 +1,27 @@
+# Proposed M08-B-04 case-local batch continuation
+
+A verified case-local exclusion should end that case’s lane, preserve its partial evidence in private custody and allow the next unrelated approved case to proceed. An ambiguous failure or a failed batch safeguard should still stop the batch. This proposal applies to future batches approved under the revised, pinned procedure. The two consumed pilots remain closed. [Second-pilot investigation](m08-b04-second-pilot-investigation.md)
+
+## Failure decisions
+
+Each lane must durably record its terminal outcome. Bind the record to the case, lane, exact plan, approval and attempt, and include the stage, stable reason code, time and last relevant journal reference. For I/O timeouts, identify the call phase, such as DNS exchange, TCP connect, TLS handshake, HTTP send, header read or body read. Record which deadline bounded the call. The supervisor must separately record why it stopped a worker, including cancellation, deadline, signal or process-control failure. Keep target details and error context in owner-only records.
+
+Allow continuation only for an explicitly recognized case-local outcome. Examples are a checked reply that presents an unapproved DNS alias within an approved query, or a timeout on a specific approved web origin at a recorded operation, with the per-operation limit identified, valid scope and address proof at the required boundaries, and no evidence of shared failure. A scope exclusion must halt the case before using the out-of-scope alias. The timeout reason records what failed without asserting that the site was down. A later policy review can add typed reasons if it defines their evidence and safety checks.
+
+After a case-local result, verify that the worker and its process group are stopped, the outcome and custody records are valid, and cancellation, deadlines, pins, scope and shared controls still permit the next unrelated case. Use the existing serial execution, pacing, traffic and byte limits, single-use claims and exact-plan checks. Leave remaining budget with its original case. Send no diagnostic probes and make no retries. An origin or failure plausibly shared with a later case makes isolation uncertain.
+
+Close the batch on cancellation, window or lane-budget expiry, invalid or missing terminal records, ambiguous timeouts, shared resolver or infrastructure failures, worker crashes or containment failures, custody or seal failures, and violations of public-address, peer or TLS identity checks. An exit code, exception class or free-text log alone cannot authorize continuation. The second pilot’s saved `TimeoutError` has insufficient context for that decision.
+
+## Three operator steps
+
+1. **Approve scope.** Use the existing single exact-batch decision. Display the continuation rule with the case scope and bind it through the reviewed procedure and source pins. Keep the existing access and retention decisions.
+2. **Confirm reference findings.** Run each selected reference case once. Preserve completed observations for adjudication. Quarantine partial observations for exclusions and show the reason in the same worksheet. Before any WMA approval or execution, freeze a disposition for every selected case, with its evidence or exclusion reason. Bind the dispositions, artifacts and confirmed labels to the exact batch and approval. Recheck the seal and the individual case’s eligibility before each WMA dispatch. If no case is eligible, go directly to the final report with zero WMA attempts.
+3. **Review discrepancies.** Run WMA once for each eligible sealed case. A verified WMA case-local exclusion preserves the frozen reference disposition and adds a separate WMA exclusion. Continue unrelated eligible cases only when the same safeguards pass. Bind and score eligible pairs through the existing checks. Show completed, excluded and unattempted cases and their reasons in the existing discrepancy review. Keep the same retention decision prompt where applicable, the original custody terms, and the same reuse and deletion controls.
+
+Keep all selected cases in the batch coverage denominator. For each dataset, report the counts selected, reference attempted, reference completed, reference eligible, WMA attempted, WMA admitted, and comparable or scored. Show each case outside the scorer with its reason and distinguish blocked downstream work from a failed attempt. Compute comparison metrics only from the actual eligible evidence and report those denominators alongside overall coverage. Exclusions supply no negative labels, qualification outcomes or gate credit. Preserve D02/D03 independent holdout, strata and outcome requirements, D07 independent paired review, separate D06 approval, all M08 blockers, disabled NASK and registry calls, and V0.1 release restrictions.
+
+## Offline acceptance scenarios
+
+- A reference case completes, a second is excluded with a verified local reason, and a third completes. All three dispositions are sealed before WMA starts. Only eligible cases reach WMA and all three remain in coverage.
+- A typed WMA case-local exclusion leaves the reference seal intact. Other eligible cases proceed and the failed case remains visible outside scoring. With zero eligible cases, the final report shows zero WMA attempts and the original selected denominator.
+- A generic timeout, shared failure, cancellation, expiry, process-control failure or tampered, incomplete or missing record stops the batch. No later case launches. A consumed attempt cannot be resumed.
