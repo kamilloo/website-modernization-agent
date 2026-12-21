@@ -44,11 +44,15 @@ def verify_approval(root):
     return approval, scope
 
 
-def check_seal(root, approval):
+def check_seal(root, approval, *, expected_pin=None):
     seal_path = root / "control/reference-seal.json"
-    if digest(read(seal_path)) != load(root / "control/reference-pin.json"):
+    raw = read(seal_path)
+    pin = digest(raw)
+    if pin != load(root / "control/reference-pin.json") or (
+        expected_pin is not None and pin != expected_pin
+    ):
         raise ValueError("reference seal changed")
-    seal = load(seal_path)
+    seal = json.loads(raw)
     if seal["approval"] != digest(read(root / "control/approval.json")) or (
         seal["reference"] != inventory(root / "reference") or seal["scope"] != approval["scope"]
     ):
@@ -524,6 +528,10 @@ def guided_run(root, *, ask=input, display=print):
                 timer = monotonic()
             if supervisor.cancelled():
                 raise ValueError("batch cancelled before freeze")
+            scope = checked_scope(root, snapshot)
+            for case, disposition in dispositions.items():
+                if disposition["status"] == "excluded":
+                    check_exclusion(root, case, scope["cases"][case], disposition)
             seal_pin = write(
                 control_dir / "reference-seal.json",
                 dict(
@@ -564,6 +572,8 @@ def guided_run(root, *, ask=input, display=print):
             if supervisor.cancelled():
                 raise ValueError("batch cancelled before artifact binding")
             check_deletion_deadline(schedule, now())
+            checked_scope(root, snapshot)
+            check_seal(root, approval, expected_pin=seal_pin)
             datasets = bind(
                 root,
                 cases,
@@ -580,7 +590,7 @@ def guided_run(root, *, ask=input, display=print):
             write(
                 control_dir / "artifact-binding.json",
                 dict(
-                    reference=digest(read(control_dir / "reference-seal.json")),
+                    reference=seal_pin,
                     datasets=datasets,
                 ),
             )
